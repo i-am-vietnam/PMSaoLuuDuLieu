@@ -112,20 +112,21 @@ Nhánh: main
 Baseline P1–P7: 8287952313d2805e4286c1a1b7cce45158d16828
 Message: P1-P7: da review dat
 Push baseline: THÀNH CÔNG, main -> main, tracking origin/main.
-P8 commit: CHƯA_COMMIT_P8
-Push P8: CHƯA_PUSH_P8
+P8 commit: 0620f4aae16531714be0191a4e0bc984dff10893
+Message: P8: khoi phuc
+Push P8: THÀNH CÔNG, 8287952..0620f4a main -> main.
 ```
 
 Remote ban đầu không có refs/commit. Đã chạy ls-remote, git init -b main, kiểm ignore/staged 146 file, scan các mẫu private key/token phổ biến (không thấy), git add -A, commit baseline và push -u origin main **trước sửa code P8**. Repo do tài khoản sandbox tạo khác owner Windows: git add ban đầu dừng vì dubious ownership; dùng `-c safe.directory=<đúng absolute repo>` trên từng lệnh, không đổi config global. Git diff --check baseline có whitespace Markdown/code cũ; giữ nguyên mốc đã review, không làm format lại. Diff P8 không có lỗi whitespace; cảnh báo LF→CRLF không phải build warning.
 
-Hash/kết quả P8 ở trên được cập nhật sau khi commit/push thực tế. Báo cáo sẽ được lưu thêm bằng commit tài liệu, giữ nguyên hai commit chức năng, không amend/force/rewrite. Không stage log/TRX, bin/obj, kho thử nghiệm, bí mật hoặc dữ liệu người dùng.
+Hash/kết quả P8 ở trên được cập nhật sau khi commit/push thực tế. Bản cập nhật báo cáo được lưu bằng commit tài liệu riêng `docs: ghi hash va ket qua push P8`, giữ nguyên hai commit chức năng, không amend/force/rewrite. Không stage log/TRX, bin/obj, kho thử nghiệm, bí mật hoặc dữ liệu người dùng.
 
 ## 4. Bảng các ca kiểm thử SPEC §16 liên quan
 
 | ID | Tên test trong code | Đạt / Thất bại / Chưa chạy (lý do) |
 |---|---|---|
 | T01/T20 | RestoreTests.FullRoundTrip_RecreatesEveryPathAndBytesIncludingSharedUnicodeAndEmptyFiles | Đạt — ba tên nguồn dùng chung đúng một nội dung đích vẫn tạo đủ ba file, cùng cây file/bytes nguồn. |
-| T10 | Các kiểm root/volume trong service; hồi quy RecoveryActionTests.WrongVolume_InspectionAndReconciliationDoNotWrite | Đạt mức fixture/guard; rút ổ vật lý chưa chạy. |
+| T10 | Các kiểm root/volume trong service; hồi quy RecoveryActionTests.WrongVolume_InspectionAndReconciliationDoNotWrite | Đạt hồi quy P7; chưa chạy volume mismatch riêng restore hoặc rút ổ vật lý. |
 | T11/T20 | RestoreTests.CrashPartialRoundTrip_RestoresOnlyCommittedAndListsMissingPaths (3 biến thể) | Đạt — kill AfterMapping thật → recovery partial → restore đúng phần commit; danh sách thiếu đúng khi mất catalog hoặc legacy có WAL. |
 | T11 | RestoreTests.CrashWal_RestoreDoesNotCheckpointOrChangeStore; RestoreSafetyTests.PendingJobWithoutWal_WarnsButRestoresOlderFullManifestReadOnly | Đạt — WAL/job pending chỉ cảnh báo, không chặn manifest hợp lệ và không ghi kho. |
 | T12 | RestoreSafetyTests.CancelOrUnexpectedFault_NeverReportsSuccessOrChangesStore | Đạt — hủy/exception giữa copy không commit thành công, giữ kho và báo từng file. |
