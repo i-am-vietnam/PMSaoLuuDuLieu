@@ -14,6 +14,7 @@ partial class MainForm
     private Button exportButton = null!;
     private Button backupButton = null!;
     private Button recoveryButton = null!;
+    private Button restoreButton = null!;
     private TextBox includeTextBox = null!;
     private RadioButton backupRadio = null!;
     private ComboBox actionFilter = null!;
@@ -33,7 +34,7 @@ partial class MainForm
         components = new System.ComponentModel.Container();
         var toolTip = new ToolTip(components) { ShowAlways = true };
         SuspendLayout();
-        Text = "Smart Backup & Move — P7: Sao lưu và phục hồi gián đoạn";
+        Text = "Smart Backup & Move — P8: Sao lưu và khôi phục";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1240, 680);
         MinimumSize = new Size(900, 520);
@@ -112,6 +113,9 @@ partial class MainForm
         buttons.Controls.Add(backupButton);
         recoveryButton=new Button{Text="Kiểm tra/đối soát kho",AutoSize=true,Padding=new Padding(6),Enabled=false};
         recoveryButton.Click+=StartRecovery; buttons.Controls.Add(recoveryButton);
+        restoreButton=new Button{Text="Khôi phục",AutoSize=true,Padding=new Padding(6)};
+        restoreButton.Click+=(_,_)=>{using var form=new RestoreForm();form.ShowDialog(this);};
+        buttons.Controls.Add(restoreButton);
         foreach (var title in new[] { "Xác minh lại", "Dọn nguồn đã xác minh" })
             buttons.Controls.Add(new Button { Text = title, Enabled = false, AutoSize = true, Padding = new Padding(6) });
         cancelButton = new Button { Text = "Hủy", Enabled = false, AutoSize = true, Padding = new Padding(6) };

@@ -14,6 +14,17 @@ public sealed class ManifestStore(BackupStoreSession session)
     private readonly BackupStoreSession store = session;
     private static readonly JsonSerializerOptions Options = new() { WriteIndented=true, MaxDepth=32, UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow };
 
+    // Reader độc lập: không mở session, writer.lock, SQLite hoặc tạo/sửa vùng quản lý.
+    public static Task<BackupManifest> ReadFileAsync(string path,CancellationToken ct) => Task.Run(async ()=>
+    {
+        path=WindowsPathGuard.Normalize(path);
+        using var parent=DirectoryReadLease.Acquire(Path.GetDirectoryName(path)!,ct);
+        using var metadata=BackupStoreSession.OpenRegularMetadata(path,mutable:false);
+        using var handle=NativeMethods.OpenData(path);
+        await using var input=new FileStream(handle,FileAccess.Read,64*1024,isAsync:true);
+        return await ReadDocumentAsync(input,ct).ConfigureAwait(false);
+    },ct);
+
     public Task<string> PublishAsync(BackupManifest manifest,CancellationToken ct) => PublishCoreAsync(manifest,manifest.JobId+".json",false,ct);
     internal Task<string> PublishPartialAsync(BackupManifest manifest,CancellationToken ct) => PublishCoreAsync(manifest,PartialName(manifest.JobId,manifest.PublicationId ?? Guid.Empty),true,ct);
     private Task<string> PublishCoreAsync(BackupManifest manifest,string name,bool partial,CancellationToken ct) => store.RunIoAsync(async () =>
@@ -53,17 +64,7 @@ public sealed class ManifestStore(BackupStoreSession session)
             using var metadata = BackupStoreSession.OpenRegularMetadata(path,mutable:false);
             using var handle = NativeMethods.OpenData(path);
             await using var input = new FileStream(handle,FileAccess.Read,64*1024,isAsync:true);
-            if (input.Length > 128L*1024*1024) throw new InvalidDataException("Manifest vượt giới hạn đọc an toàn 128 MiB.");
-            using var json = await JsonDocument.ParseAsync(input,new JsonDocumentOptions {MaxDepth=32},ct).ConfigureAwait(false);
-            RejectDuplicateProperties(json.RootElement,ct);
-            foreach (var mapping in json.RootElement.GetProperty("Mappings").EnumerateArray())
-            {
-                var key = mapping.GetProperty("ContentKey");
-                _ = key.GetProperty("Length").GetInt64();
-                _ = key.GetProperty("Sha256Hex").GetString();
-            }
-            var manifest = json.Deserialize<BackupManifest>(Options) ?? throw new InvalidDataException("Manifest rỗng.");
-            Validate(manifest,ct);
+            var manifest=await ReadDocumentAsync(input,ct).ConfigureAwait(false);
             if (manifest.JobId != jobId) throw new InvalidDataException("JobId không khớp tên manifest.");
             if(manifest.IsPartial!=(publicationId is not null) || manifest.PublicationId!=publicationId)
                 throw new InvalidDataException("PublicationId/loại manifest không khớp tên file.");
@@ -72,6 +73,24 @@ public sealed class ManifestStore(BackupStoreSession session)
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
         { throw new InvalidDataException("Manifest không hợp lệ.",ex); }
     },ct);
+
+    private static async Task<BackupManifest> ReadDocumentAsync(Stream input,CancellationToken ct)
+    {
+        try
+        {
+            if(input.Length>128L*1024*1024) throw new InvalidDataException("Manifest vượt giới hạn đọc an toàn 128 MiB.");
+            using var json=await JsonDocument.ParseAsync(input,new JsonDocumentOptions{MaxDepth=32},ct).ConfigureAwait(false);
+            RejectDuplicateProperties(json.RootElement,ct);
+            foreach(var mapping in json.RootElement.GetProperty("Mappings").EnumerateArray())
+            {
+                var key=mapping.GetProperty("ContentKey"); _=key.GetProperty("Length").GetInt64(); _=key.GetProperty("Sha256Hex").GetString();
+            }
+            var manifest=json.Deserialize<BackupManifest>(Options) ?? throw new InvalidDataException("Manifest rỗng.");
+            Validate(manifest,ct); return manifest;
+        }
+        catch(Exception ex) when(ex is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {throw new InvalidDataException("Manifest không hợp lệ.",ex);}
+    }
 
     private static void Validate(BackupManifest manifest,CancellationToken ct)
     {
@@ -111,6 +130,16 @@ public sealed class ManifestStore(BackupStoreSession session)
             }
             RejectFileDirectoryCollisions(sources);
             RejectFileDirectoryCollisions(targets.Keys);
+            if(manifest.OmittedSourceRelativePaths is { } omitted)
+            {
+                if(manifest.SchemaVersion!=2 || !manifest.IsPartial || omitted.IsDefault) throw new InvalidDataException("Danh sách đường thiếu chỉ hợp lệ trong manifest phần.");
+                var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach(var path in omitted)
+                {
+                    var normalized=ConflictPolicy.NormalizeRelativePath(path);
+                    if(!seen.Add(normalized) || sources.Contains(normalized)) throw new InvalidDataException("Đường thiếu bị lặp hoặc đã có mapping.");
+                }
+            }
             if (manifest.Errors.Any(e => e is null)) throw new InvalidDataException("Danh sách lỗi có giá trị null.");
         }
         catch (ArgumentException ex) { throw new InvalidDataException("Manifest có trường hoặc đường dẫn không hợp lệ.",ex); }

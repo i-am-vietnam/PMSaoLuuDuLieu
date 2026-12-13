@@ -16,6 +16,7 @@ public sealed record ManifestMapping
 
 public sealed record BackupManifest
 {
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public ImmutableArray<string>? OmittedSourceRelativePaths {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public bool IsPartial {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public Guid? PublicationId {get;init;}
     [JsonRequired] public required int SchemaVersion { get; init; }

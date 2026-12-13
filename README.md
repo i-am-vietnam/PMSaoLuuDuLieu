@@ -2,7 +2,7 @@
 
 Ứng dụng C# WinForms chống tạo thêm nội dung trùng trong toàn cây đích, giữ phiên bản khác nội dung và hướng đến phục hồi theo manifest. Giao diện và tài liệu bằng tiếng Việt.
 
-**Trạng thái hiện tại: P7 — Phục hồi sau gián đoạn theo lựa chọn.** Xem trước vẫn chỉ đọc, không tạo `.smartbackup`. Sau khi chọn Sao lưu và xác nhận, executor dùng catalog/journal/manifest P4, nguồn giữ nguyên. Move và dọn nguồn chưa hỗ trợ.
+**Trạng thái hiện tại: P8 — Khôi phục từ manifest đầy đủ hoặc manifest phần.** Xem trước vẫn chỉ đọc, không tạo `.smartbackup`. Sao lưu và recovery dùng catalog/journal/manifest hiện có; khôi phục chỉ đọc kho và ghi vào thư mục trống riêng. Move và dọn nguồn chưa hỗ trợ.
 
 ## Yêu cầu
 
@@ -21,7 +21,7 @@ dotnet build SmartBackupMove.sln -c Debug
 dotnet test SmartBackupMove.sln
 ```
 
-Kết quả thực tế và ma trận test nằm ở `docs/reports/TASK_01_REPORT.md` đến `TASK_07_REPORT.md`; log RED và log kiểm chứng được giữ tại cùng thư mục. IntegrationTests chạy **net10.0-windows**, có test kiểm tra cả TargetFrameworkAttribute lẫn TargetPlatformAttribute. Test I/O chỉ tạo dữ liệu tạm có marker sở hữu; chỉ dọn đúng fixture khi marker và phạm vi khớp. Có test backup thật file 1 GiB và tiến trình con tự kết thúc để tạo tình huống crash/WAL thật; cần đủ dung lượng tạm. Các ca ACL/junction/case-sensitive có thể cần quyền của tiến trình Windows thông thường; sandbox chặn metadata thư mục cha có thể làm test từ chối đúng nguyên tắc an toàn.
+Kết quả thực tế và ma trận test nằm ở `docs/reports/TASK_01_REPORT.md` đến `TASK_08_REPORT.md`; log RED và log kiểm chứng được giữ tại cùng thư mục (log/TRX không đưa vào Git). IntegrationTests chạy **net10.0-windows**, có test kiểm tra cả TargetFrameworkAttribute lẫn TargetPlatformAttribute. Test I/O chỉ tạo dữ liệu tạm có marker sở hữu; chỉ dọn đúng fixture khi marker và phạm vi khớp. Có test backup thật file 1 GiB và tiến trình con tự kết thúc để tạo tình huống crash/WAL thật; cần đủ dung lượng tạm. Các ca ACL/junction/case-sensitive có thể cần quyền của tiến trình Windows thông thường; sandbox chặn metadata thư mục cha có thể làm test từ chối đúng nguyên tắc an toàn.
 
 ## Tự mở giao diện
 
@@ -55,6 +55,16 @@ Placeholder cloud/offline được liệt kê riêng với thông báo **CHƯA �
 
 **Lưu báo cáo** dùng SaveFileDialog xuất JSON UTF-8 hoặc CSV UTF-8 có BOM, vô hiệu công thức CSV và escape dấu nháy/dấu phẩy/xuống dòng. Chỉ tạo file mới bên ngoài cả hai cây; từ chối alias, root đổi hoặc thiếu định danh root. Kế hoạch lỗi thiếu định danh chỉ xem trên UI, cần chọn root hợp lệ/quét lại trước khi xuất. Hủy/lỗi trong lúc ghi có thể để lại báo cáo dở bên ngoài hai cây; không ghi đè khi thử lại.
 
+## Khôi phục từ manifest
+
+Bấm **Khôi phục**, chọn file JSON manifest (schema 1 đầy đủ hoặc schema 2 phần đã commit), chọn thư mục trống riêng hoặc nhập tên thư mục mới có thư mục cha tồn tại. Có thể chọn một đường file/cây con; để trống để lấy mọi mapping. Bấm **Xem trước khôi phục** để xem số file/byte, bản nội dung thiếu/khác hash và tên bị chiếm. Thư mục nhận không trống, lồng/trùng nguồn cũ hoặc kho, hoặc đi qua junction/reparse sẽ bị chặn. Nguồn cũ có thể đã mất; restore không yêu cầu còn đọc được nội dung nguồn.
+
+Chỉ sau xác nhận **Khôi phục**, service đọc đúng DestinationRelativePath của từng mapping trong kho, kiểm hash mới bằng handle ổn định, copy vào staging CreateNew trong restore root, flush thiết bị, mở lại hash và so bytes rồi rename không ghi đè. Mỗi tên nguồn có file nhận riêng, kể cả khi nhiều tên cùng một nội dung. Thiếu/đổi bản đích không được thay bằng file cùng tên. Hủy/lỗi giữ staging hoặc final cần kiểm tra, không tự xóa; lần thử tiếp dùng thư mục trống khác.
+
+Kho chỉ được đọc: không BackupStoreSession ghi, không tạo/sửa `.smartbackup`, không checkpoint WAL gốc. Catalog bị mất, đang có writer hoặc cần đối soát vẫn có thể restore bằng manifest và hash bản đích, kèm cảnh báo. Với manifest phần, UI/kết quả luôn ghi **khôi phục từ job chưa đầy đủ**, liệt kê đường nguồn không có mapping; không báo khôi phục toàn bộ. Manifest phần mới lưu danh sách đường thiếu ngay trong JSON. Bản schema2 cũ thử lấy danh sách từ snapshot catalog chỉ đọc; nếu catalog cũng không dùng được thì báo **danh sách chưa xác định**, không đoán từ nguồn hiện tại. Snapshot WAL của bản cũ là bản tạm ngoài kho, dùng cơ chế đọc P7; WAL/SHM gốc không đổi.
+
+LastWriteUtc và Archive/Hidden/ReadOnly/NotContentIndexed được khôi phục khi hỗ trợ; ACL, ADS, EFS, cấu trúc hard link, thời gian tạo/truy cập và thư mục rỗng ngoài manifest chưa bảo toàn. Lỗi metadata có cảnh báo riêng; kết quả bytes từng file vẫn được xác minh. Đã có test vòng backup đầy đủ → restore so mọi đường file/bytes, và backup → kill giữa job → recovery manifest phần → restore đúng phần commit.
+
 ## Khả năng đã có
 
 - Ba project sản phẩm, hai project xUnit, reference tách Core/Infrastructure/UI.
@@ -83,7 +93,6 @@ Placeholder cloud/offline được liệt kê riêng với thông báo **CHƯA �
 
 | Giai đoạn | Chức năng |
 |---|---|
-| P8 | Restore qua manifest sang thư mục riêng |
 | P9 | Move qua handle vào quarantine cùng volume nguồn; phải có chứng cứ native hai volume |
 | P10 | Hoàn thiện UI, hiệu năng và hướng dẫn đóng gói |
 
@@ -101,7 +110,8 @@ Không có xóa vĩnh viễn nguồn, ghi đè, mirror hay tự dọn trùng đ�
 - `docs/P5_PLAN_VI.md`: thứ tự 12 bước, test backup và các giới hạn P5.
 - `docs/P6_PLAN_VI.md`: baseline, lịch sử và sửa exception P5.
 - `docs/P7_PLAN_VI.md`: recovery có lựa chọn, WAL và manifest phần.
+- `docs/P8_PLAN_VI.md`: khôi phục chỉ đọc kho, test vòng khép kín và Git.
 - `docs/DECISIONS.md`: dependency và các quyết định storage P4.
 - `AGENTS.md`: quy tắc bắt buộc cho các phiên tiếp theo, yêu cầu báo cáo sáu mục.
 
-Mỗi phiên chỉ làm một nhiệm vụ; P7 cần được review theo quy trình trong tài liệu gốc trước khi chuyển P8. Người dùng quản lý Git; agent không tạo commit, branch, push hoặc publish. Agent không tự mở UI hoặc thử trên dữ liệu người dùng. Đã kiểm thử fixture NTFS cục bộ; EFS thật, cloud provider thật, mount point, rút ổ vật lý và UI trực quan còn cần kiểm tra riêng, xem các báo cáo.
+Mỗi phiên chỉ làm một nhiệm vụ; P8 cần review đạt trước P9. Riêng phiên P8, người dùng cho phép init/main, commit và push baseline P1–P7 cùng P8 đến remote chỉ định; không force push hoặc rewrite. Các phiên sau tuân thủ quyền Git được giao trong phiên đó. Agent không tự mở UI hoặc thử trên dữ liệu người dùng. Đã kiểm thử fixture NTFS cục bộ; EFS thật, cloud provider thật, mount point, rút ổ vật lý và UI trực quan còn cần kiểm tra riêng, xem các báo cáo.

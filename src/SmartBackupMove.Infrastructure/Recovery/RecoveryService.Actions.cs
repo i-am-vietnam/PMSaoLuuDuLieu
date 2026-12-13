@@ -154,7 +154,9 @@ public sealed partial class RecoveryService
             errors.AddRange(operations.Where(o=>o.ErrorCode is not null).Select(o=>o.SourceRelativePath+": "+o.ErrorCode));
             var manifest=new BackupManifest{SchemaVersion=2,IsPartial=true,PublicationId=Guid.NewGuid(),JobId=job.JobId,PlanId=job.PlanId,PlanDigest=job.PlanDigest,
                 SourceRoot=snapshot.Roots.Single(r=>r.RootId==job.SourceRootId),DestinationRoot=snapshot.Roots.Single(r=>r.RootId==job.DestinationRootId),Mode=job.Mode,CreatedUtc=job.CreatedUtc,
-                ScanComplete=false,Mappings=exported.ToImmutable(),Errors=errors.ToImmutable()};
+                ScanComplete=false,Mappings=exported.ToImmutable(),Errors=errors.ToImmutable(),
+                OmittedSourceRelativePaths=operations.Select(o=>o.SourceRelativePath).Concat(mappings.Select(m=>m.SourceRelativePath))
+                    .Except(exported.Select(m=>m.SourceRelativePath),StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToImmutableArray()};
             var store=new ManifestStore(session);
             var path=await store.PublishPartialAsync(manifest,ct).ConfigureAwait(false);
             var read=await store.ReadPartialAsync(job.JobId,manifest.PublicationId.Value,ct).ConfigureAwait(false);

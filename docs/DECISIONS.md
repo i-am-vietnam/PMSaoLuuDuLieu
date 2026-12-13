@@ -1,5 +1,19 @@
 # Các quyết định triển khai
 
+## P8 — 13/12/2026
+
+ManifestStore.ReadFileAsync dùng chung bộ deserialize/validate chặt với reader P4, nhưng không mở BackupStoreSession, writer.lock hay SQLite để đọc manifest. RestoreService/RestoreForm dùng model preview/result riêng, không lưu catalog/journal restore song song. File nhận đi qua staging GUID CreateNew trong restore root, flush(true), đóng writer, mở lại hash + so bytes với bản đích đang giữ ổn định, rename no-replace, kiểm identity/hash final. Lỗi/hủy giữ file dở và báo từng mapping, không sửa/xóa nguồn hoặc kho. Bản đích thiếu/khác không thay bằng đường cùng tên.
+
+Root mới/trống và mọi parent nhận có lease no-reparse; kiểm identity nguồn/kho cả root sau CreateNew và từng parent trước ghi/rename. Hai test race thật đã bắt được nguồn đổi tên vào restore root/nhánh con; đã sửa test-first. WindowsPathGuard kiểm root tách khỏi cả nguồn cũ/đích, source cũ vắng không ngăn restore; thư mục cha của root mới phải tồn tại. Bộ lọc một file/cây con dùng ranh giới thành phần, OrdinalIgnoreCase và normalize slash. Không ghi đè khi xuất hiện file cạnh tranh.
+
+Schema2 phần thêm trường tùy chọn OmittedSourceRelativePaths: lấy operations/mappings trừ mapping thực xuất, validate không traversal/rooted/lặp/giao mapping. Không đổi owner/schemaDB. P8 đọc được schema2 cũ thiếu field; binary P7 cũ dùng UnmappedMemberHandling.Disallow có thể từ chối manifest mới có field thêm, nên dùng P8 để đọc các publication mới. Không sửa manifest đã công bố trước đó. Partial luôn được trình bày là job chưa đầy đủ; AllSelectedFilesRestored khác IsComplete của toàn job và khác baseline/cleanup.
+
+Manifest mới tự chứa danh sách thiếu, không phụ thuộc catalog để restore. Advisory catalog chỉ đọc khi cần: không WAL thì đọc immutable snapshot P7 để nhận job/location pending; có WAL thì cảnh báo và restore độc lập, không checkpoint WAL gốc. Legacy partial thiếu danh sách có thể dùng bản DB+WAL scratch P7 để lấy operations cùng JobId/PlanDigest/SourceRootId, kho gốc vẫn không đổi. Catalog mất/bận/hỏng không chặn bytes restore: báo cần đối soát; nếu danh sách legacy không đủ thì OmittedPathsKnown=false và cảnh báo rõ. Không tự quét nguồn cũ để suy diễn đường thiếu.
+
+Metadata áp trên chính handle staging sở hữu: LastWriteUtc và Archive/Hidden/ReadOnly/NotContentIndexed; cảnh báo giới hạn ACL/ADS/EFS/hardlink/thời gian khác. Dung lượng và giới hạn FAT32 kiểm trước staging; lỗi thực I/O vẫn có thể xảy ra, giữ file dở. UI chỉ await worker, progress có kiểm form còn sống, FormClosing cancel rồi đóng sau Task; không tự mở UI khi test.
+
+Git ngoại lệ user: baseline P1–P7 commit/push trước sửa P8, nhánh main, remote i-am-vietnam/PMSaoLuuDuLieu. Sửa ignore Backup*/ thành /Backup*/ vì template đã vô tình bỏ source Infrastructure/Backup; thêm .smartbackup/ mọi cấp. Không commit bin/obj/.vs/TestResults/*.user/secret/user data. Dùng safe.directory đúng path trên từng lệnh khi tài khoản sandbox/Windows khác owner, không đổi global. Không force/amend/rewrite. Sau push P8, hash/push thực tế được lưu vào báo cáo qua commit tài liệu riêng để tránh báo cáo tự tham chiếu hash của chính nó.
+
 ## P7 — 12/12/2026
 
 Recovery chỉ Inspect khi chọn/mở đích đã biết. Không tự tiếp tục copy, nhận file, đổi tên, xóa hay chuyển nguồn khi khởi động. Có job chưa đầy đủ, WAL, location mất hoặc cleanup đang chờ thì khóa backup mới; planner vẫn giữ chẩn đoán Conflict P6 khi baseline bị sửa. Các hành động ghi lấy writer.lock, bind identity root vừa Inspect trước bất kỳ ghi nào và giữ root lease suốt phiên. Mọi caller async dùng await using/DisposeAsync.

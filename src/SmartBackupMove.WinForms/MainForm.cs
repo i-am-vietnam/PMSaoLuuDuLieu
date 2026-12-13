@@ -248,6 +248,7 @@ public partial class MainForm : Form
         exportButton.Enabled = !busy && viewState.IsCurrent && planningResult is not null;
         if(backupButton is not null) backupButton.Enabled=BackupAvailability.CanStart(planningResult?.Plan,viewState.IsCurrent,busy,recoveryReport?.BlocksBackup==true);
         if(recoveryButton is not null) recoveryButton.Enabled=!busy&&destinationTextBox.Text.Length>0;
+        if(restoreButton is not null) restoreButton.Enabled=!busy;
     }
 
     private void SetBusy(bool busy)
