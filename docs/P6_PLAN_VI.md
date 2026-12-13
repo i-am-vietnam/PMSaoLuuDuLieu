@@ -1,0 +1,17 @@
+# Kế hoạch P6 — Baseline, phiên bản và sửa ngoài
+
+Mục tiêu: thực hiện P0/P6, SPEC §7.1–7.2 và sửa exception P5. Thực thi trực tiếp trong phiên theo yêu cầu người dùng; không Git mutation, không mở UI, chỉ fixture tự tạo có marker. Dùng TDD; không thêm dependency, không đổi owner.json. Schema v2 đã có PreviousMappingId và LocationState.Invalid, chỉ migration nếu phát sinh nhu cầu thực sự.
+
+- [x] Sửa exception executor: test UnexpectedBackupException tại trước staging, sau staging, sau rename và callback sau mapping; exception Crypto/ObjectDisposed phải trả lỗi rõ, operation/job Failed hoặc NeedsRecovery, không thành công. Bắt ở trong scope session trước DisposeAsync; lỗi ghi trạng thái phải được cộng vào kết quả, không nuốt.
+- [x] Core policy: ConflictPolicy.Evaluate cho đủ bảy dòng §7.1, tests từng dòng kể cả timestamp không quyết định. BaselineHistory chọn mapping job ManifestDurable gần nhất theo (SourceRootId, SourceRelativePath), so OrdinalIgnoreCase. Thêm evidence baseline vào plan/digest và PreviousMappingId vào action; không filesystem trong Core.
+- [x] Đọc catalog khi xem trước: ReadOnly/query_only, owner hợp lệ, lease nofollow cho DB/sidecars; không tạo kho/lock/file hoặc migration. Đọc snapshot chung code với catalog P4. Kiểm bản đích baseline bằng handle và hash thật, kể cả độ dài không còn thuộc nguồn. Test dry-run toàn cây không thay đổi sau backup, catalog lạ/hỏng và writer bận phải fail-closed.
+- [x] Planner: có baseline bị sửa -> Conflict ưu tiên hơn dedup/version; baseline nguyên/nguồn đổi -> phiên bản mới; nguồn mất giữ lịch sử; đổi tên cùng nội dung reuse + mapping mới. Missing/unverified target -> Blocked. Existing byte comparisons vẫn bắt buộc cho reuse. Test deterministic digest khi baseline đổi.
+- [x] Executor/catalog: baseline plan phải khớp lịch sử hiện tại; kiểm target baseline mới ngay khi chạy và giữ handle đến mapping. Đích đổi -> Conflict, mark location Invalid trong catalog khi thực thi; không copy/mapping. Commit PreviousMappingId cùng tx location/mapping/journal, kiểm cùng root/path và con trỏ hiện hành; rollback không làm đổi lịch sử.
+- [x] Integration TDD: source đổi giữ bản cũ/mapping/manifest; external edit cùng size/time và nguồn newer -> Conflict; edit giữa plan/run -> Conflict + Invalid; nguồn mất/đổi tên; hai roots cùng relative path; ba lượt không đổi zero nội dung mới; stale baseline/race commit/fault rollback. Dùng I/O thật, fault injection nêu rõ.
+- [x] UI/README: trạng thái P6, lý do “Đích đã bị sửa bên ngoài — cần quyết định”, không nút tự giải quyết; Move/Dọn nguồn vẫn khóa. await using và xác nhận Sao lưu giữ nguyên.
+- [x] Build/toàn suite, safety scan, review độc lập cuối, báo cáo đúng sáu mục P0 tại docs/reports/TASK_06_REPORT.md; in báo cáo.
+
+Trọng tâm review: exception ngoài whitelist không để job Planned; sửa đích trước/sau preview; baseline khác root và casing; jobs không có manifest không được làm baseline; dry-run với WAL/catalog tồn tại không viết file. P7 recovery/resume, P8 restore, P9 Move không thuộc phiên này.
+
+Đã chốt: build 0 warning/error; 102 Core + 231 Integration = 333 pass, 0 fail/skip. Baseline dùng CatalogSequence từ Jobs.rowid thay cho CreatedUtc; test clock rollback đã RED rồi GREEN. Preview ReadOnly thuần tạo sidecar đã được test phát hiện và sửa immutable với guard. Review độc lập không có Critical/Important. Giới hạn WAL/recovery và các test bổ sung không có RED riêng được ghi trong TASK_06_REPORT.md.
+

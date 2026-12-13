@@ -1,0 +1,20 @@
+{
+  "ProductDeleteMoveCopy": [],
+  "ProductWriteModes": [
+    "src\\SmartBackupMove.Infrastructure\\Reporting\\PlanReportExporter.cs:35:        await using var output = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);"
+  ],
+  "UiBlockingWait": [],
+  "WholeFileReads": [],
+  "CoreFilesystem": [],
+  "PathPrefixChecks": [
+    "src\\SmartBackupMove.Infrastructure\\Windows\\NativeMethods.cs:107:        if (result.StartsWith(@\"\\\\?\\UNC\\\", StringComparison.OrdinalIgnoreCase))",
+    "src\\SmartBackupMove.Infrastructure\\Windows\\NativeMethods.cs:109:        return result.StartsWith(@\"\\\\?\\\", StringComparison.Ordinal) ? result[4..] : result;",
+    "src\\SmartBackupMove.Infrastructure\\Windows\\NativeMethods.cs:140:        return full.StartsWith(@\"\\\\?\\\", StringComparison.Ordinal) ? full :",
+    "src\\SmartBackupMove.Infrastructure\\Windows\\NativeMethods.cs:141:            full.StartsWith(@\"\\\\\", StringComparison.Ordinal) ? @\"\\\\?\\UNC\\\" + full[2..] : @\"\\\\?\\\" + full;",
+    "src\\SmartBackupMove.Core\\Planning\\ConflictPolicy.cs:46:                (basename.Length == 4 && (basename.StartsWith(\"COM\", StringComparison.OrdinalIgnoreCase) ||",
+    "src\\SmartBackupMove.Core\\Planning\\ConflictPolicy.cs:47:                    basename.StartsWith(\"LPT\", StringComparison.OrdinalIgnoreCase)) && basename[3] is >= '1' and <= '9'))",
+    "src\\SmartBackupMove.Infrastructure\\FileSystem\\WindowsPathGuard.cs:45:        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@\"\\\\?\\\", StringComparison.Ordinal) || path.StartsWith(@\"\\\\.\\\", StringComparison.Ordinal))",
+    "src\\SmartBackupMove.Infrastructure\\FileSystem\\WindowsPathGuard.cs:52:        path.StartsWith(Path.TrimEndingDirectorySeparator(root) + (Path.EndsInDirectorySeparator(root) ? \"\" : Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);"
+  ],
+  "PlaceholderClassRemoved": true
+}

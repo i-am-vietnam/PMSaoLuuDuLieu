@@ -1,0 +1,11 @@
+{
+  "ProductDeletes": [],
+  "ProductRename": [
+    "src\\SmartBackupMove.Infrastructure\\Storage\\ManifestStore.cs:35:            File.Move(temporary,final,overwrite:false);"
+  ],
+  "PreviewCatalogCoupling": [],
+  "CoreFilesystem": [],
+  "UiWaits": [],
+  "PackageVersionsInProjects": [],
+  "PlaceholderClassRemoved": true
+}

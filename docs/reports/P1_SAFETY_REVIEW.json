@@ -1,0 +1,10 @@
+{
+  "ProductDangerousApiMatches": 0,
+  "CoreFileSystemMatches": 0,
+  "TestCleanupMatches": [
+    "tests\\SmartBackupMove.IntegrationTests\\TemporaryWorkspace.cs:39:        Directory.Delete(resolved, recursive: true);"
+  ],
+  "SpecCopyMatchesIgnoringTrailingNewline": true,
+  "UiOpened": false,
+  "UserDataAccessed": false
+}

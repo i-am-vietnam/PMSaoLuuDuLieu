@@ -1,0 +1,13 @@
+{
+  "ProductDangerousApiMatches": 0,
+  "CoreFileSystemMatches": 0,
+  "InfrastructureClass1Exists": false,
+  "IntegrationTargetFramework": "net10.0-windows",
+  "CorePassed": 55,
+  "IntegrationPassed": 36,
+  "Failed": 0,
+  "Skipped": 0,
+  "UiOpened": false,
+  "UserDataScanned": false,
+  "GitCommitted": false
+}
