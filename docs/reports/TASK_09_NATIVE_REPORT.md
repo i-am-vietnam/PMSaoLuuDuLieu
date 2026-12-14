@@ -255,6 +255,6 @@ Reviewer độc lập chỉ đọc đã rà bản sửa tối thiểu và delta 
 
 Bắt đầu đúng ngoại lệ: chỉ TASK_09_NATIVE_REPORT.md chưa commit; không có thay đổi khác. Remote main trước commit vẫn 365d73438dbc40cb0b09a904d6df5a49ed4fee80, trùng HEAD. Toàn bộ test cuối 0 fail/skip nên đủ điều kiện commit/push. Không force/amend/rewrite.
 
-Commit sửa: CHỜ_COMMIT_REVIEW.
-Push sửa: CHỜ_PUSH_REVIEW.
-Sau đó cập nhật hash/kết quả push thực tế và commit/push báo cáo riêng. Hash commit tài liệu cuối được trả trong câu trả lời, không tự chứa hash của chính nó.
+Commit sửa: a998eba6a76b480153200128b9ebb676470c101a — `P9: sua chuyen trang thai CleanupEligible, kiem chung native` (8 file, 324 insertions, 8 deletions).
+Push sửa: `git push origin main` thành công, exit 0; output `365d734..a998eba main -> main`, remote https://github.com/i-am-vietnam/PMSaoLuuDuLieu.git.
+Hash/kết quả push thực tế được cập nhật bằng commit tài liệu tiếp sau commit sửa, rồi push origin main theo yêu cầu. Hash commit tài liệu cuối được trả trong câu trả lời, không tự chứa hash của chính nó. Không force/amend/rewrite.
