@@ -76,10 +76,10 @@ public sealed class SqliteOperationJournal(SqliteBackupCatalog catalog) : IOpera
         using var transaction = database.Connection.BeginTransaction();
         if (Convert.ToInt64(database.Scalar("""
             SELECT COUNT(*) FROM SourceMappings m JOIN Jobs j ON j.JobId=m.JobId JOIN Operations o ON o.OperationId=m.OperationId
-            WHERE m.MappingId=$mapping AND m.SourceRelativePath=$source AND o.State='CleanupEligible' AND j.ManifestDurable=1 AND j.ScanComplete=1 AND j.Mode=1;
+            WHERE m.MappingId=$mapping AND m.SourceRelativePath=$source AND o.State='CleanupEligible' AND j.ManifestDurable=1 AND j.ScanComplete=1 AND j.Status='BackupVerified' AND j.PartialManifestId IS NULL;
             """,transaction,("$mapping",operation.MappingId),("$source",source))) != 1)
             throw new InvalidOperationException("Chưa đủ điều kiện bền vững cho cleanup; giữ nguồn.");
-        database.Execute("INSERT INTO CleanupOperations VALUES($id,$mapping,$source,$path,$volume,$file,'CleanupIntent',$confirmed,$verified);",transaction,
+        database.Execute("INSERT INTO CleanupOperations(OperationId,MappingId,OriginalRelativePath,QuarantinePath,SourceVolumeId,SourceFileId,State,ConfirmedUtc,VerifiedUtc) VALUES($id,$mapping,$source,$path,$volume,$file,'CleanupIntent',$confirmed,$verified);",transaction,
             ("$id",operation.OperationId),("$mapping",operation.MappingId),("$source",source),("$path",operation.QuarantinePath),
             ("$volume",operation.SourceIdentity.VolumeId),("$file",operation.SourceIdentity.FileId),("$confirmed",operation.ConfirmedUtc),("$verified",operation.VerifiedUtc));
         ct.ThrowIfCancellationRequested(); transaction.Commit(); return true;

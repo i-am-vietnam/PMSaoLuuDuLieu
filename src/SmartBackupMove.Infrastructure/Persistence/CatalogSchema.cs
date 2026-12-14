@@ -2,6 +2,12 @@ namespace SmartBackupMove.Infrastructure.Persistence;
 
 internal static class CatalogSchema
 {
+    internal const string Version4Sql="""
+        ALTER TABLE CleanupOperations ADD COLUMN UndoRelativePath TEXT;
+        ALTER TABLE CleanupOperations ADD COLUMN ErrorCode TEXT;
+        ALTER TABLE CleanupOperations ADD COLUMN UndoConfirmedUtc TEXT;
+        UPDATE SchemaInfo SET Version=4;
+        """;
     internal const string Version3Sql="""
         ALTER TABLE Jobs ADD COLUMN RecoveryResolved INTEGER NOT NULL DEFAULT 0 CHECK(RecoveryResolved IN (0,1));
         ALTER TABLE Jobs ADD COLUMN PartialManifestId TEXT;

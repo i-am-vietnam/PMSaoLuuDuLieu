@@ -5,6 +5,7 @@ using SmartBackupMove.Infrastructure.Persistence;
 using SmartBackupMove.Infrastructure.Storage;
 using SmartBackupMove.Infrastructure.Windows;
 using SmartBackupMove.Infrastructure.FileSystem;
+using SmartBackupMove.Infrastructure.Cleanup;
 
 namespace SmartBackupMove.Infrastructure.Recovery;
 
@@ -64,26 +65,43 @@ public sealed partial class RecoveryService
                 items.Add(new(mapping.JobId,null,location.LocationId,RecoveryKind.MissingLocation,OperationState.NeedsRecovery,
                     $"Thiếu/đổi bản sao: {location.DestinationRelativePath}; cần vô hiệu location và giữ nguồn.",false,false,false,false,[RecoveryAction.InvalidateLocation]));
             }
-            foreach(var cleanup in snapshot.CleanupOperations.Where(c=>c.State!=OperationState.SourceQuarantined))
+            foreach(var cleanup in snapshot.CleanupOperations.Where(c=>c.State!=OperationState.SourceRestored))
             {
                 var mapping=snapshot.Mappings.Single(m=>m.MappingId==cleanup.MappingId);
                 var sourceRoot=snapshot.Roots.Single(r=>r.RootId==mapping.SourceRootId);
-                var original=false; var quarantined=false; string? error=null;
+                var original=false; var quarantined=false; var owned=false; string? error=null;
                 try
                 {
                     using var sourceLease=DirectoryReadLease.Acquire(sourceRoot.DisplayPath,ct);
                     if(NativeMethods.GetInfo(sourceLease.RootHandle,sourceRoot.DisplayPath).Identity!=sourceRoot.Identity) throw new IOException("Source root identity khác catalog.");
-                    original=await VerifyAsync(BackupRunContext.DataPath(sourceRoot.DisplayPath,cleanup.OriginalRelativePath,false),cleanup.SourceIdentity,mapping.ContentKey,ct).ConfigureAwait(false);
-                    var quarantine=WindowsPathGuard.Normalize(cleanup.QuarantinePath);
-                    if(WindowsPathGuard.IsWithin(quarantine,WindowsPathGuard.Normalize(sourceRoot.DisplayPath)) &&
-                        Path.GetRelativePath(sourceRoot.DisplayPath,quarantine).Split(Path.DirectorySeparatorChar).Any(p=>p.Equals(cleanup.OperationId.ToString(),StringComparison.OrdinalIgnoreCase)||p.Equals(cleanup.OperationId.ToString("N"),StringComparison.OrdinalIgnoreCase)))
-                        quarantined=await VerifyAsync(quarantine,cleanup.SourceIdentity,mapping.ContentKey,ct).ConfigureAwait(false);
-                    else error="Quarantine ngoài phạm vi source root/OperationId hiện kiểm chứng được; cần kiểm tra thủ công.";
+                    original=await VerifyAsync(BackupRunContext.DataPath(sourceRoot.DisplayPath,cleanup.UndoRelativePath??cleanup.OriginalRelativePath,false),cleanup.SourceIdentity,mapping.ContentKey,ct).ConfigureAwait(false);
+                    // Marker mới xác nhận quarantine ngoài source. Dữ liệu P7 cũ vẫn chỉ quan sát.
+                    using var ownerHandle=NativeMethods.OpenData(Path.Combine(destinationRoot,".smartbackup","owner.json"));
+                    using var ownerStream=new FileStream(ownerHandle,FileAccess.Read);
+                    var owner=BackupStoreSession.ReadOwner(ownerStream);
+                    using var quarantineLease=QuarantineLease.Open(QuarantineLease.RootFor(cleanup),owner.StoreId,sourceRoot.Identity,false,ct);
+                    owned=true;
+                    quarantined=await VerifyAsync(cleanup.QuarantinePath,cleanup.SourceIdentity,mapping.ContentKey,ct).ConfigureAwait(false);
                 }
-                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException) {error=ex.Message;}
-                var message=original&&!quarantined ? "Chưa dọn; cần xác minh và xác nhận mới." : quarantined&&!original ? "Đã vào quarantine; cần đối soát và cung cấp hoàn tác ở P9." : "Dừng kiểm tra; nguồn/quarantine không khớp duy nhất, không tiếp tục theo suy đoán.";
+                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException) {error=ex.Message;}
+                if(!owned)
+                {
+                    // Tương thích quan sát journal P7: không marker thì tuyệt đối không cấp hành động đổi tên.
+                    try
+                    {
+                        var q=WindowsPathGuard.Normalize(cleanup.QuarantinePath);
+                        if(WindowsPathGuard.IsWithin(q,WindowsPathGuard.Normalize(sourceRoot.DisplayPath))&&Path.GetRelativePath(sourceRoot.DisplayPath,q).Split(Path.DirectorySeparatorChar).Any(p=>Guid.TryParse(p,out var id)&&id==cleanup.OperationId))
+                            quarantined=await VerifyAsync(q,cleanup.SourceIdentity,mapping.ContentKey,ct).ConfigureAwait(false);
+                    }
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException) {error=ex.Message;}
+                }
+                var actions=ImmutableArray.CreateBuilder<RecoveryAction>();
+                if(owned&&quarantined) {actions.Add(RecoveryAction.UndoQuarantine);if(cleanup.State!=OperationState.UndoIntent) actions.Add(RecoveryAction.UndoQuarantineToAlternative);}
+                if(owned&&original&&!quarantined&&error is null&&cleanup.State==OperationState.UndoIntent) actions.Add(RecoveryAction.AcknowledgeUndo);
+                if(owned&&original&&!quarantined&&error is null&&cleanup.State==OperationState.CleanupIntent) actions.Add(RecoveryAction.AcknowledgeSourceKept);
+                var message=original&&!quarantined ? "Chưa dọn hoặc đã hoàn tác; chỉ xác nhận hoàn tác nếu có UndoIntent." : quarantined ? "Đã vào quarantine; chỉ hoàn tác khi marker hợp lệ. Dung lượng ổ nguồn CHƯA được giải phóng." : "Dừng kiểm tra; nguồn/quarantine không đủ chứng cứ.";
                 items.Add(new(mapping.JobId,cleanup.OperationId,null,RecoveryKind.Cleanup,cleanup.State,
-                    message+" "+error,false,false,false,false,[]){SourceMatches=original,QuarantineMatches=quarantined});
+                    message+" "+error+" "+cleanup.ErrorCode,false,false,false,false,actions.ToImmutable()){SourceMatches=original,QuarantineMatches=quarantined,BlocksNewJobs=cleanup.State!=OperationState.SourceQuarantined||!owned||!quarantined||error is not null});
             }
             var wal=Path.Combine(destinationRoot,".smartbackup","catalog.db-wal");
             return new RecoveryReport(items.ToImmutable(),File.Exists(wal)&&new FileInfo(wal).Length>0,true,null){DestinationIdentity=identity};

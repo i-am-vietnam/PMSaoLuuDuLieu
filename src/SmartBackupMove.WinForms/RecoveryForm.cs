@@ -8,6 +8,7 @@ internal sealed class RecoveryForm : Form
     private readonly RecoveryService service;
     private readonly DataGridView grid=new(){Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,MultiSelect=false,SelectionMode=DataGridViewSelectionMode.FullRowSelect,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill};
     private readonly ComboBox actions=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=330};
+    private readonly TextBox alternative=new(){Width=280,PlaceholderText="Đường dẫn nguồn tương đối khác (hoàn tác)"};
     private readonly Label status=new(){Dock=DockStyle.Fill,AutoSize=false};
     private readonly Button inspect=new(){Text="Chỉ kiểm tra",AutoSize=true};
     private readonly Button reconcile=new(){Text="Đối soát kho / checkpoint WAL",AutoSize=true};
@@ -25,7 +26,7 @@ internal sealed class RecoveryForm : Form
         foreach(var title in new[]{"Job / Operation","Trạng thái","Hiện trạng / đề xuất"}) grid.Columns.Add(title,title);
         grid.Columns[2].FillWeight=300;
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true};
-        buttons.Controls.AddRange([inspect,reconcile,actions,execute,cancel]); layout.Controls.Add(buttons,0,2); Controls.Add(layout);
+        buttons.Controls.AddRange([inspect,reconcile,actions,alternative,execute,cancel]); layout.Controls.Add(buttons,0,2); Controls.Add(layout);
         inspect.Click+=async(_,_)=>await RunAsync(async ct=>Render(await service.InspectAsync(ct)));
         reconcile.Click+=async(_,_)=>
         {
@@ -35,10 +36,13 @@ internal sealed class RecoveryForm : Form
         execute.Click+=async(_,_)=>
         {
             if(grid.CurrentRow?.Tag is not RecoveryItem item || actions.SelectedItem is not Choice choice) return;
-            if(MessageBox.Show(this,$"{choice.Label}\r\n{item.Description}\r\nNguồn được giữ nguyên. Manifest phần vẫn ghi rõ job chưa đầy đủ.","Xác nhận hành động phục hồi",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+            var undo=choice.Action is RecoveryAction.UndoQuarantine or RecoveryAction.UndoQuarantineToAlternative or RecoveryAction.AcknowledgeUndo or RecoveryAction.AcknowledgeSourceKept;
+            var detail=undo ? $"Đổi tên ngược file đã xác minh, không ghi đè. Đích khác: {alternative.Text}\r\nDung lượng ổ nguồn CHƯA được giải phóng." : "Nguồn được giữ nguyên. Manifest phần vẫn ghi rõ job chưa đầy đủ.";
+            if(MessageBox.Show(this,$"{choice.Label}\r\n{item.Description}\r\n{detail}","Xác nhận hành động phục hồi",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+            var chosenAlternative=alternative.Text;
             await RunAsync(async ct=>
             {
-                var result=await service.ExecuteAsync(choice.Action,item.JobId,item.OperationId,item.LocationId,ct);
+                var result=await service.ExecuteAsync(choice.Action,item.JobId,item.OperationId,item.LocationId,ct,chosenAlternative);
                 Render(await service.InspectAsync(ct));
                 if(!result.Succeeded) status.Text="Chưa hoàn tất: "+result.Error;
                 else status.Text="Đã thực hiện lựa chọn. "+result.ManifestPath+"\r\n"+status.Text;
@@ -53,14 +57,14 @@ internal sealed class RecoveryForm : Form
     {
         if(cancellation is not null) return;
         using var cts=new CancellationTokenSource(); cancellation=cts;
-        inspect.Enabled=reconcile.Enabled=execute.Enabled=actions.Enabled=false; cancel.Enabled=true;
+        inspect.Enabled=reconcile.Enabled=execute.Enabled=actions.Enabled=alternative.Enabled=false; cancel.Enabled=true;
         status.Text="Đang kiểm tra/xác minh. Hủy sẽ dừng ở điểm an toàn…";
         try {await operation(cts.Token);}
         catch(OperationCanceledException) {status.Text="Đã hủy; dữ liệu/journal được giữ để kiểm tra lại.";}
         catch(Exception ex) {status.Text="Lỗi phục hồi: "+ex.Message;}
         finally
         {
-            cancellation=null; inspect.Enabled=reconcile.Enabled=actions.Enabled=true; cancel.Enabled=false; RefreshActions();
+            cancellation=null; inspect.Enabled=reconcile.Enabled=actions.Enabled=alternative.Enabled=true; cancel.Enabled=false; RefreshActions();
             if(closePending) {closePending=false; Close();}
         }
     }
@@ -93,6 +97,10 @@ internal sealed class RecoveryForm : Form
         RecoveryAction.FinalizePartialManifest=>"Hoàn tất manifest cho phần đã commit",
         RecoveryAction.InvalidateLocation=>"Vô hiệu location / xác nhận thiếu bản sao",
         RecoveryAction.AcknowledgeJob=>"Xác nhận đã đối soát job không có mapping",
+        RecoveryAction.UndoQuarantine=>"Hoàn tác về vị trí nguồn ban đầu",
+        RecoveryAction.UndoQuarantineToAlternative=>"Hoàn tác đến đường dẫn nguồn khác",
+        RecoveryAction.AcknowledgeUndo=>"Xác minh và ghi nhận hoàn tác đã đổi tên",
+        RecoveryAction.AcknowledgeSourceKept=>"Xác minh và ghi nhận nguồn chưa bị dọn",
         _=>throw new ArgumentOutOfRangeException(nameof(action))
     };
     private sealed record Choice(RecoveryAction Action,string Label) {public override string ToString()=>Label;}

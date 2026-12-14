@@ -131,7 +131,7 @@ public class CatalogRecoveryTests
         Assert.Equal("saved.txt",Assert.Single(preserved.Locations).DestinationRelativePath);
         Assert.Equal(OperationState.MappingCommitted,Assert.Single(preserved.Operations).State);
         using var raw = OpenRaw(reopened.StorePath);
-        Assert.Equal(3L, Scalar(raw, "SELECT Version FROM SchemaInfo;"));
+        Assert.Equal(4L, Scalar(raw, "SELECT Version FROM SchemaInfo;"));
         Assert.Equal(2L, Scalar(raw, "SELECT COUNT(*) FROM Roots;"));
     }
 

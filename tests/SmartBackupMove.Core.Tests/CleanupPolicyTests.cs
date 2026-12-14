@@ -7,6 +7,7 @@ public class CleanupPolicyTests
 {
     private static CleanupContext Complete => new()
     {
+        MoveFeatureVerified=true,ManifestIsFull=true,SourceHasSingleLink=true,SourceHasNoAlternateStreams=true,SourceNotEncrypted=true,SourceNotCloudOrReparse=true,
         MappingId = TestData.PlanId, Mode = BackupMode.Move,
         ScanComplete = true, CurrentPlanApproved = true, ManifestDurable = true, RecoveryReconciled = true,
         FileListConfirmed = true, MappingCommitted = true, MappingHasTargetAndContentKey = true,
@@ -30,6 +31,12 @@ public class CleanupPolicyTests
     public static IEnumerable<object[]> MissingConditions()
     {
         var c = Complete;
+        yield return [c with { MoveFeatureVerified=false }];
+        yield return [c with { ManifestIsFull=false }];
+        yield return [c with { SourceHasSingleLink=false }];
+        yield return [c with { SourceHasNoAlternateStreams=false }];
+        yield return [c with { SourceNotEncrypted=false }];
+        yield return [c with { SourceNotCloudOrReparse=false }];
         yield return [c with { Mode = BackupMode.Backup }];
         yield return [c with { MappingId = Guid.Empty }];
         yield return [c with { ScanComplete = false }];

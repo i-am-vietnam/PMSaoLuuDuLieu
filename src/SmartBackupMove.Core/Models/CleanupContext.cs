@@ -3,6 +3,12 @@ namespace SmartBackupMove.Core.Models;
 // Chỉ là dữ kiện đánh giá. Không phải token và không được dùng làm quyền Move.
 public sealed record CleanupContext
 {
+    public bool MoveFeatureVerified {get;init;}
+    public bool ManifestIsFull {get;init;}
+    public bool SourceHasSingleLink {get;init;}
+    public bool SourceHasNoAlternateStreams {get;init;}
+    public bool SourceNotEncrypted {get;init;}
+    public bool SourceNotCloudOrReparse {get;init;}
     public Guid MappingId { get; init; }
     public BackupMode Mode { get; init; } = BackupMode.Backup;
     public bool ScanComplete { get; init; }

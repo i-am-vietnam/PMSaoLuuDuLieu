@@ -32,7 +32,7 @@ public class RecoveryMigrationTests
         var catalog=await SqliteBackupCatalog.OpenAsync(reopened,CancellationToken.None);
         var snapshot=await catalog.ReadAsync(CancellationToken.None);
         using var check=CatalogRecoveryTests.OpenRaw(reopened.StorePath);
-        Assert.Equal(3L,CatalogRecoveryTests.Scalar(check,"SELECT Version FROM SchemaInfo;"));
+        Assert.Equal(4L,CatalogRecoveryTests.Scalar(check,"SELECT Version FROM SchemaInfo;"));
         Assert.Equal(jobId,Assert.Single(snapshot.Jobs).JobId);
         Assert.Equal(mappingId,Assert.Single(snapshot.Mappings).MappingId);
         Assert.Null(Assert.Single(snapshot.Operations).ExpectedContentKey);

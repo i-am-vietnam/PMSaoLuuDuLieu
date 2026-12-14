@@ -41,7 +41,7 @@ public sealed class BackupExecutor(BackupFileIO? fileIO = null)
                 return new(Guid.Empty,[],false,false,"NeedsRescan: root đổi giữa kiểm tra và mở phiên.");
             var recovery=await new RecoveryService(destinationPath).InspectAsync(ct).ConfigureAwait(false);
             if(recovery.RequiresReconciliation || !recovery.VolumeMatches || recovery.Error is not null ||
-                recovery.Items.Any(i=>i.Kind!=RecoveryKind.MissingLocation || !plan.Baselines.Any(b=>b.Location.LocationId==i.LocationId)))
+                recovery.Items.Any(i=>i.BlocksNewJobs&&(i.Kind!=RecoveryKind.MissingLocation || !plan.Baselines.Any(b=>b.Location.LocationId==i.LocationId))))
                 return new(Guid.Empty,[],false,false,"Kho cần đối soát trước khi Sao lưu mới. "+recovery.Error);
             if(!BaselinesMatch(plan,await SqliteBackupCatalog.ReadForPreviewAsync(destinationPath,ct).ConfigureAwait(false)))
                 return new(Guid.Empty,[],false,false,"NeedsRescan: baseline/catalog đã đổi sau xem trước; cần quét và xác nhận lại.");

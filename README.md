@@ -2,7 +2,7 @@
 
 Ứng dụng C# WinForms chống tạo thêm nội dung trùng trong toàn cây đích, giữ phiên bản khác nội dung và hướng đến phục hồi theo manifest. Giao diện và tài liệu bằng tiếng Việt.
 
-**Trạng thái hiện tại: P8 — Khôi phục từ manifest đầy đủ hoặc manifest phần.** Xem trước vẫn chỉ đọc, không tạo `.smartbackup`. Sao lưu và recovery dùng catalog/journal/manifest hiện có; khôi phục chỉ đọc kho và ghi vào thư mục trống riêng. Move và dọn nguồn chưa hỗ trợ.
+**Trạng thái hiện tại: P9 — Quarantine qua handle và hoàn tác có lựa chọn. MoveFeatureVerified=false.** Xem trước vẫn chỉ đọc, không tạo `.smartbackup`. Sao lưu và recovery dùng catalog/journal/manifest hiện có; khôi phục chỉ đọc kho và ghi vào thư mục trống riêng. Move và dọn nguồn đang khóa vì chưa có bằng chứng native hai volume; recovery có hoàn tác quarantine do người dùng chọn, không ghi đè.
 
 ## Yêu cầu
 
@@ -21,7 +21,7 @@ dotnet build SmartBackupMove.sln -c Debug
 dotnet test SmartBackupMove.sln
 ```
 
-Kết quả thực tế và ma trận test nằm ở `docs/reports/TASK_01_REPORT.md` đến `TASK_08_REPORT.md`; log RED và log kiểm chứng được giữ tại cùng thư mục (log/TRX không đưa vào Git). IntegrationTests chạy **net10.0-windows**, có test kiểm tra cả TargetFrameworkAttribute lẫn TargetPlatformAttribute. Test I/O chỉ tạo dữ liệu tạm có marker sở hữu; chỉ dọn đúng fixture khi marker và phạm vi khớp. Có test backup thật file 1 GiB và tiến trình con tự kết thúc để tạo tình huống crash/WAL thật; cần đủ dung lượng tạm. Các ca ACL/junction/case-sensitive có thể cần quyền của tiến trình Windows thông thường; sandbox chặn metadata thư mục cha có thể làm test từ chối đúng nguyên tắc an toàn.
+Kết quả thực tế và ma trận test nằm ở `docs/reports/TASK_01_REPORT.md` đến `TASK_09_REPORT.md`; log RED và log kiểm chứng được giữ tại cùng thư mục (log/TRX không đưa vào Git). IntegrationTests chạy **net10.0-windows**, có test kiểm tra cả TargetFrameworkAttribute lẫn TargetPlatformAttribute. Test I/O chỉ tạo dữ liệu tạm có marker sở hữu; chỉ dọn đúng fixture khi marker và phạm vi khớp. Có test backup thật file 1 GiB và tiến trình con tự kết thúc để tạo tình huống crash/WAL thật; cần đủ dung lượng tạm. Các ca ACL/junction/case-sensitive có thể cần quyền của tiến trình Windows thông thường; sandbox chặn metadata thư mục cha có thể làm test từ chối đúng nguyên tắc an toàn.
 
 ## Tự mở giao diện
 
@@ -96,7 +96,7 @@ LastWriteUtc và Archive/Hidden/ReadOnly/NotContentIndexed được khôi phục
 | P9 | Move qua handle vào quarantine cùng volume nguồn; phải có chứng cứ native hai volume |
 | P10 | Hoàn thiện UI, hiệu năng và hướng dẫn đóng gói |
 
-Không có xóa vĩnh viễn nguồn, ghi đè, mirror hay tự dọn trùng đích. Chỉ bỏ staging được chọn sau kiểm ownership; snapshot SQLite tạm tự dọn đúng các tên cố định trong thư mục riêng có marker. Move sau này chỉ chuyển vào quarantine, chưa giải phóng dung lượng nguồn.
+Không có xóa vĩnh viễn nguồn, ghi đè, mirror hay tự dọn trùng đích. Chỉ bỏ staging được chọn sau kiểm ownership; snapshot SQLite tạm tự dọn đúng các tên cố định trong thư mục riêng có marker. Move chỉ chuyển vào quarantine, chưa giải phóng dung lượng nguồn.
 
 ## Tài liệu
 
@@ -111,6 +111,7 @@ Không có xóa vĩnh viễn nguồn, ghi đè, mirror hay tự dọn trùng đ�
 - `docs/P6_PLAN_VI.md`: baseline, lịch sử và sửa exception P5.
 - `docs/P7_PLAN_VI.md`: recovery có lựa chọn, WAL và manifest phần.
 - `docs/P8_PLAN_VI.md`: khôi phục chỉ đọc kho, test vòng khép kín và Git.
+- `docs/P9_PLAN_VI.md`: phiên handle/token, quarantine, hoàn tác và giới hạn kiểm thử hai volume.
 - `docs/DECISIONS.md`: dependency và các quyết định storage P4.
 - `AGENTS.md`: quy tắc bắt buộc cho các phiên tiếp theo, yêu cầu báo cáo sáu mục.
 

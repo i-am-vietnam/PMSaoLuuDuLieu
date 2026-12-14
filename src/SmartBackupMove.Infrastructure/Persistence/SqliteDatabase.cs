@@ -30,7 +30,7 @@ internal sealed class SqliteDatabase(BackupStoreSession session, SqliteConnectio
                 if (!reader.Read()) throw new IOException("SchemaInfo trống; từ chối sửa catalog.");
                 version = reader.GetInt32(0);
                 if (reader.Read() || version < 1) throw new IOException("SchemaInfo không hợp lệ.");
-                if (version > 3) throw new NotSupportedException($"Catalog version {version} mới hơn phiên bản hỗ trợ 3; không hạ cấp.");
+                if (version > 4) throw new NotSupportedException($"Catalog version {version} mới hơn phiên bản hỗ trợ 4; không hạ cấp.");
             }
             else
             {
@@ -55,6 +55,7 @@ internal sealed class SqliteDatabase(BackupStoreSession session, SqliteConnectio
             if (version == 0) database.Execute(CatalogSchema.Version1Sql, transaction);
             if (version < 2) database.Execute(CatalogSchema.Version2Sql, transaction);
             if (version < 3) database.Execute(CatalogSchema.Version3Sql, transaction);
+            if (version < 4) database.Execute(CatalogSchema.Version4Sql, transaction);
             ct.ThrowIfCancellationRequested();
             transaction.Commit();
             session.Own(connection);

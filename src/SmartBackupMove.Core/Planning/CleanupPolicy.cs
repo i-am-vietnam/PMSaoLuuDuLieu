@@ -8,6 +8,12 @@ public static class CleanupPolicy
     public static CleanupEligibility Evaluate(CleanupContext context)
     {
         var reasons = ImmutableArray.CreateBuilder<string>();
+        Check(context.MoveFeatureVerified,"Move chưa có đủ bằng chứng native hai volume.");
+        Check(context.ManifestIsFull,"Manifest phần/job chưa đầy đủ không đủ điều kiện Move.");
+        Check(context.SourceHasSingleLink,"Nguồn có hard link bổ sung.");
+        Check(context.SourceHasNoAlternateStreams,"Nguồn có ADS chưa hỗ trợ.");
+        Check(context.SourceNotEncrypted,"Nguồn EFS chưa hỗ trợ.");
+        Check(context.SourceNotCloudOrReparse,"Nguồn cloud/offline/reparse chưa hỗ trợ.");
         Check(context.Mode == BackupMode.Move, "Chưa chọn rõ chế độ Move.");
         Check(context.MappingId != Guid.Empty, "Thiếu định danh ánh xạ.");
         Check(context.ScanComplete, "Lượt quét chưa đầy đủ.");

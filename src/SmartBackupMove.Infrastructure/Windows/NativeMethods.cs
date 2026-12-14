@@ -7,7 +7,7 @@ using SmartBackupMove.Core.Models;
 
 namespace SmartBackupMove.Infrastructure.Windows;
 
-internal static class NativeMethods
+internal static partial class NativeMethods
 {
     private const uint BackupSemantics = 0x02000000;
     private const uint OpenReparsePoint = 0x00200000;

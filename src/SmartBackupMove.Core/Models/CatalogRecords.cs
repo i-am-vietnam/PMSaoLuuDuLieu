@@ -27,11 +27,12 @@ public sealed record JournalOperation(Guid OperationId, Guid JobId, string Sourc
     public string Resolution {get;init;}="Pending";
 }
 public sealed record CleanupOperation(Guid OperationId, Guid MappingId, string OriginalRelativePath, string QuarantinePath,
-    FileIdentity SourceIdentity, OperationState State, DateTimeOffset ConfirmedUtc, DateTimeOffset? VerifiedUtc);
+    FileIdentity SourceIdentity, OperationState State, DateTimeOffset ConfirmedUtc, DateTimeOffset? VerifiedUtc)
+{public string? UndoRelativePath {get;init;} public string? ErrorCode {get;init;} public DateTimeOffset? UndoConfirmedUtc {get;init;}}
 public sealed record CatalogSnapshot(ImmutableArray<CatalogRoot> Roots, ImmutableArray<CatalogJob> Jobs,
     ImmutableArray<ContentLocation> Locations, ImmutableArray<SourceMapping> Mappings,
     ImmutableArray<JournalOperation> Operations, ImmutableArray<CleanupOperation> CleanupOperations)
 {
     public bool HasPendingRecovery => Jobs.Any(j=>!j.ManifestDurable&&!j.RecoveryResolved) ||
-        Locations.Any(l=>l.State==LocationState.Invalid&&!l.RecoveryAcknowledged) || CleanupOperations.Any(c=>c.State!=OperationState.SourceQuarantined);
+        Locations.Any(l=>l.State==LocationState.Invalid&&!l.RecoveryAcknowledged) || CleanupOperations.Any(c=>c.State is not (OperationState.SourceQuarantined or OperationState.SourceRestored));
 }

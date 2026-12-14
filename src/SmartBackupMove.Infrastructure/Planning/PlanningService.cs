@@ -68,7 +68,7 @@ public sealed class PlanningService(IContentHasher? hasher = null, IByteComparer
             try
             {
                 var recovery=await new RecoveryService(request.DestinationRoot).InspectAsync(cancellationToken).ConfigureAwait(false);
-                if(recovery.RequiresReconciliation || !recovery.VolumeMatches || recovery.Error is not null || recovery.Items.Any(i=>i.Kind!=RecoveryKind.MissingLocation))
+                if(recovery.RequiresReconciliation || !recovery.VolumeMatches || recovery.Error is not null || recovery.Items.Any(i=>i.BlocksNewJobs&&i.Kind!=RecoveryKind.MissingLocation))
                     throw new IOException("Kho còn công việc cần đối soát; chọn Kiểm tra/đối soát kho. "+recovery.Error);
                 var snapshot=await SqliteBackupCatalog.ReadForPreviewAsync(request.DestinationRoot,cancellationToken).ConfigureAwait(false);
                 var root=snapshot?.Roots.SingleOrDefault(r=>r.Identity==source.RootIdentity);

@@ -81,3 +81,13 @@ Schema 1 chứa request/plan, root identities, UTC/mode/scan/errors và mọi ma
 Reader chỉ đọc file JobId.json dưới manifests của phiên kho, không mở đường dẫn dữ liệu lấy từ JSON. Giới hạn 128 MiB/depth 32 để từ chối input vượt khả năng đọc hiện tại với lỗi rõ; benchmark và định dạng lớn hơn để P10 nếu cần. Writer UTF-8 qua file .tmp CreateNew, FlushAsync + Flush(true), rồi File.Move overwrite:false trong cùng manifests. Hủy/lỗi không công bố final; temp dở giữ cho recovery P7. Flush/rename không phải cam kết sống sót mọi lỗi thiết bị/mất điện. Không xóa dữ liệu để xử lý lỗi.
 
 Sau review, chặn thêm collision file–thư mục ở cả source và destination, và một destination dùng chung phải có cùng ContentKey. Nhiều nguồn khác tên vẫn có thể dùng chung đúng một location/content.
+
+## P9 — Quarantine và hoàn tác
+
+Move là bước xác nhận riêng sau backup đầy đủ theo §5.3; không sửa Mode lịch sử trong job/manifest bất biến. CleanupRequest hiện hành bắt buộc Move + digest + danh sách đã duyệt + UTC còn hạn 15 phút. SchemaDB 4 thêm UndoRelativePath, ErrorCode, UndoConfirmedUtc vào CleanupOperations bằng migration transaction; không đổi owner.json schema1. Test migration bảo toàn dữ liệu v1/v2/v3.
+
+StableFileSession giữ DELETE|GENERIC_READ/share READ cho nguồn và read/share READ cho đích, root/parent no-reparse leases. Token in-memory một lần, không serialize, hết hiệu lực khi đóng phiên. Hash và bytes so lại trên chính handle này. Intent SQLite synchronous FULL commit trước SetFileInformationByHandle(FileRenameInfo, ReplaceIfExists=false); không dùng File.Move/Delete cho nguồn. Undo cũng native no-replace, ghi UndoIntent trước rename, cho user xác nhận hiện trạng sau gián đoạn; không tự tiếp tục khi mở app.
+
+MVP chỉ chấp nhận quarantine ngoài cả cây nguồn và đích, parent có sẵn, marker gắn StoreId/source/quarantine identities, GUID OperationId/content. Đường hoàn tác khác chỉ bên trong source root và ngoài .smartbackup. Không có tự xóa quarantine hay nguồn rỗng. CleanupIntent chưa rename được user xác minh nguồn còn đúng rồi ghi nhận, không tái sử dụng quyền cũ; file khác chiếm target quarantine được giữ nguyên.
+
+MoveFeatures.MoveFeatureVerified cố định false: hai test root người dùng cấp đều thiếu. Không tạo/mount/format root hoặc ổ. Bộ native hai volume có conditional Skip qua SBM_TEST_SRC_ROOT/DST_ROOT và chỉ tạo GUID child có marker khi roots sẵn có/khác volume/NTFS. Native primitive một volume, negative preflight và undo fixture không thay bằng chứng hai volume. Chưa mở UI. Muốn xét mở gate phải chạy thật toàn bộ ca native, review và xác minh lại trên máy này; không bật chỉ vì build hoặc test khác pass.

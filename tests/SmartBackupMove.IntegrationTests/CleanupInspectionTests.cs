@@ -26,7 +26,7 @@ public class CleanupInspectionTests
             await File.WriteAllTextAsync(Path.Combine(source,"file.txt"),"new source"); await File.WriteAllTextAsync(q,"different");
         }
         using(var raw=CatalogRecoveryTests.OpenRaw(Path.Combine(destination,".smartbackup")))
-            CatalogRecoveryTests.Execute(raw,$"INSERT INTO CleanupOperations VALUES('{operation}','{mapping.MappingId}','file.txt','{q.Replace("'","''")}','{plan.Actions[0].Source.VolumeId}','{mapping.SourceFileId}','CleanupIntent','2026-12-12T00:00:00Z',NULL);");
+            CatalogRecoveryTests.Execute(raw,$"INSERT INTO CleanupOperations(OperationId,MappingId,OriginalRelativePath,QuarantinePath,SourceVolumeId,SourceFileId,State,ConfirmedUtc,VerifiedUtc) VALUES('{operation}','{mapping.MappingId}','file.txt','{q.Replace("'","''")}','{plan.Actions[0].Source.VolumeId}','{mapping.SourceFileId}','CleanupIntent','2026-12-12T00:00:00Z',NULL);");
         var before=BackupStoreTests.Capture(workspace.RootPath);
         var report=await new RecoveryService(destination).InspectAsync(CancellationToken.None);
         var item=Assert.Single(report.Items.Where(i=>i.Kind==RecoveryKind.Cleanup));

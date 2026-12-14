@@ -191,7 +191,7 @@ public sealed partial class SqliteBackupCatalog : IBackupCatalog
             {
                 query.CommandText="PRAGMA query_only=ON;"; query.ExecuteNonQuery();
                 query.CommandText="SELECT Version FROM SchemaInfo;";
-                if(Convert.ToInt32(query.ExecuteScalar()) is not (2 or 3)) throw new IOException("Catalog chưa ở schema hỗ trợ 2/3; xem trước không migrate hoặc sửa kho.");
+                if(Convert.ToInt32(query.ExecuteScalar()) is not (2 or 3 or 4)) throw new IOException("Catalog chưa ở schema hỗ trợ 2/3/4; xem trước không migrate hoặc sửa kho.");
             }
             return ReadSnapshot(connection,ct);
         }
@@ -210,7 +210,7 @@ public sealed partial class SqliteBackupCatalog : IBackupCatalog
             Query("SELECT * FROM SourceMappings ORDER BY SourceRelativePath COLLATE BINARY", r => new SourceMapping(Id(r,0),Id(r,1),Id(r,2),r.GetString(3),r.GetString(4),new(r.GetInt64(5),r.GetString(6)),Id(r,7),r.GetString(8),r.IsDBNull(9) ? null : Id(r,9))),
             Query("SELECT OperationId,JobId,SourceRelativePath,Action,State,StagingRelativePath,FinalRelativePath,ExpectedVolumeId,ExpectedFileId,ErrorCode,"+(version>=3 ? "ExpectedLength,ExpectedSha256,SourceMetadata,StagingVolumeId,StagingFileId,PreviousMappingId,Resolution" : "NULL,NULL,NULL,NULL,NULL,NULL,'Pending'")+" FROM Operations ORDER BY OperationId", r => new JournalOperation(Id(r,0),Id(r,1),r.GetString(2),Enum.Parse<ActionKind>(r.GetString(3)),State(r,4),Text(r,5),Text(r,6),new(r.GetString(7),r.GetString(8)),Text(r,9))
                 {ExpectedContentKey=r.IsDBNull(10) ? null : new(r.GetInt64(10),r.GetString(11)),OriginalMetadata=Text(r,12),StagingIdentity=r.IsDBNull(13) ? null : new(r.GetString(13),r.GetString(14)),PreviousMappingId=r.IsDBNull(15) ? null : Id(r,15),Resolution=r.GetString(16)}),
-            Query("SELECT * FROM CleanupOperations ORDER BY OperationId", r => new CleanupOperation(Id(r,0),Id(r,1),r.GetString(2),r.GetString(3),new(r.GetString(4),r.GetString(5)),State(r,6),Time(r,7),r.IsDBNull(8) ? null : Time(r,8))));
+            Query("SELECT OperationId,MappingId,OriginalRelativePath,QuarantinePath,SourceVolumeId,SourceFileId,State,ConfirmedUtc,VerifiedUtc,"+(version>=4 ? "UndoRelativePath,ErrorCode,UndoConfirmedUtc" : "NULL,NULL,NULL")+" FROM CleanupOperations ORDER BY OperationId", r => new CleanupOperation(Id(r,0),Id(r,1),r.GetString(2),r.GetString(3),new(r.GetString(4),r.GetString(5)),State(r,6),Time(r,7),r.IsDBNull(8) ? null : Time(r,8)){UndoRelativePath=Text(r,9),ErrorCode=Text(r,10),UndoConfirmedUtc=r.IsDBNull(11) ? null : Time(r,11)}));
         transaction.Commit(); return snapshot;
 
         ImmutableArray<T> Query<T>(string sql, Func<SqliteDataReader,T> map)

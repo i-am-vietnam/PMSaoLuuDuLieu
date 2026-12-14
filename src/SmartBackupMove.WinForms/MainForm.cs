@@ -57,6 +57,16 @@ public partial class MainForm : Form
     }
 
     private async void StartRecovery(object? sender,EventArgs e) => await InspectDestinationAsync(showAlways:true);
+    private bool CanCleanup() => MoveFeatures.MoveFeatureVerified && moveRadio.Checked && scanCancellation is null && recoveryReport?.BlocksBackup!=true &&
+        executionResult is {IsComplete:true,ManifestDurable:true} && planningResult is not null &&
+        planningResult.Plan.Request.SourceRoot==sourceTextBox.Text && planningResult.Plan.Request.DestinationRoot==destinationTextBox.Text &&
+        planningResult.Plan.Request.Filters.SequenceEqual(CurrentRequest().Filters);
+    private void StartCleanup(object? sender,EventArgs e)
+    {
+        if(!CanCleanup()) return;
+        using var form=new CleanupForm(destinationTextBox.Text,executionResult!.JobId,planningResult!.Plan.PlanDigest);
+        form.ShowDialog(this);viewState.Invalidate();executionResult=null;RefreshButtons();
+    }
     private async Task InspectDestinationAsync(bool showAlways)
     {
         if(scanCancellation is not null || destinationTextBox.Text.Length==0) return;
@@ -249,6 +259,8 @@ public partial class MainForm : Form
         if(backupButton is not null) backupButton.Enabled=BackupAvailability.CanStart(planningResult?.Plan,viewState.IsCurrent,busy,recoveryReport?.BlocksBackup==true);
         if(recoveryButton is not null) recoveryButton.Enabled=!busy&&destinationTextBox.Text.Length>0;
         if(restoreButton is not null) restoreButton.Enabled=!busy;
+          if(moveRadio is not null) moveRadio.Enabled=!busy&&MoveFeatures.MoveFeatureVerified;
+          if(cleanupButton is not null) cleanupButton.Enabled=CanCleanup();
     }
 
     private void SetBusy(bool busy)

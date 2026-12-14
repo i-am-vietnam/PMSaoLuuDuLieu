@@ -12,7 +12,7 @@ namespace SmartBackupMove.Infrastructure.Recovery;
 
 public sealed partial class RecoveryService
 {
-    public Task<RecoveryActionResult> ExecuteAsync(RecoveryAction action,Guid jobId,Guid? operationId,Guid? locationId,CancellationToken ct) => Task.Run(async ()=>
+    public Task<RecoveryActionResult> ExecuteAsync(RecoveryAction action,Guid jobId,Guid? operationId,Guid? locationId,CancellationToken ct,string? alternativeRelativePath=null) => Task.Run(async ()=>
     {
         try
         {
@@ -20,6 +20,12 @@ public sealed partial class RecoveryService
             if(inspect.Error is not null || !inspect.VolumeMatches) return new RecoveryActionResult(false,inspect.Error??"Sai volume/root; chọn lại kho.");
             if(!inspect.Items.Any(i=>i.JobId==jobId && i.OperationId==operationId && i.LocationId==locationId && i.Actions.Contains(action)))
                 return new RecoveryActionResult(false,"Hành động không phù hợp mục recovery hiện tại; cần kiểm tra lại.");
+            if(action is RecoveryAction.UndoQuarantine or RecoveryAction.UndoQuarantineToAlternative or RecoveryAction.AcknowledgeUndo or RecoveryAction.AcknowledgeSourceKept)
+            {
+                if(action==RecoveryAction.UndoQuarantineToAlternative&&string.IsNullOrWhiteSpace(alternativeRelativePath)) return new(false,"Phải chọn đường dẫn nguồn tương đối khác.");
+                var undo=await new Cleanup.SourceQuarantineService(io).UndoAsync(destinationRoot,operationId!.Value,action==RecoveryAction.UndoQuarantineToAlternative?alternativeRelativePath:null,ct).ConfigureAwait(false);
+                return new(undo.Succeeded,undo.Error);
+            }
             io.Checkpoint("RecoveryAfterInspect",jobId);
             await using var session=await BackupStoreSession.OpenForRecoveryAsync(destinationRoot,inspect.DestinationIdentity ?? throw new IOException("Thiếu identity đã Inspect."),ct).ConfigureAwait(false);
             var catalog=await SqliteBackupCatalog.OpenAsync(session,ct).ConfigureAwait(false);
