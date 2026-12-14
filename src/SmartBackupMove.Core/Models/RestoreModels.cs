@@ -14,8 +14,11 @@ public sealed record RestorePreview(BackupManifest? Manifest,ImmutableArray<Rest
 }
 public enum RestoreFileState { Restored,Failed,Cancelled }
 public sealed record RestoreFileResult(string SourceRelativePath,RestoreFileState State,string? Error);
+public sealed record RestoreStagingFile(string Path,FileIdentity Identity);
+public sealed record RestoreStagingCleanupResult(string Path,bool Deleted,string? Error);
 public sealed record RestoreResult(ImmutableArray<RestoreFileResult> Files,bool FromIncompleteJob,bool AllSelectedFilesRestored,bool IsComplete,
     ImmutableArray<string> OmittedSourcePaths,bool OmittedPathsKnown,ImmutableArray<string> Warnings,string? Error)
 {
+    public ImmutableArray<RestoreStagingFile> PendingStaging {get;init;}=[];
     public string ScopeMessage => FromIncompleteJob ? "Khôi phục từ job chưa đầy đủ; chỉ các file có trong manifest được khôi phục." : "Kết quả khôi phục các đường dẫn đã chọn.";
 }

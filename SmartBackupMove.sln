@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmartBackupMove.Core.Tests"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmartBackupMove.IntegrationTests", "tests\SmartBackupMove.IntegrationTests\SmartBackupMove.IntegrationTests.csproj", "{F537DB88-D6D6-4688-8D6F-E009444C8813}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SmartBackupMove.CrashHost", "tests\SmartBackupMove.CrashHost\SmartBackupMove.CrashHost.csproj", "{71A99D8E-EA12-46CD-846F-C85534C8EA0F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -87,6 +89,18 @@ Global
 		{F537DB88-D6D6-4688-8D6F-E009444C8813}.Release|x64.Build.0 = Release|Any CPU
 		{F537DB88-D6D6-4688-8D6F-E009444C8813}.Release|x86.ActiveCfg = Release|Any CPU
 		{F537DB88-D6D6-4688-8D6F-E009444C8813}.Release|x86.Build.0 = Release|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Debug|x64.Build.0 = Debug|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Debug|x86.Build.0 = Debug|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Release|x64.ActiveCfg = Release|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Release|x64.Build.0 = Release|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Release|x86.ActiveCfg = Release|Any CPU
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -97,5 +111,6 @@ Global
 		{22A6BAE5-8760-4D6F-95B1-EE82673B6262} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{096693F5-AC04-481E-940E-B7A9CB1BFE33} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{F537DB88-D6D6-4688-8D6F-E009444C8813} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{71A99D8E-EA12-46CD-846F-C85534C8EA0F} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

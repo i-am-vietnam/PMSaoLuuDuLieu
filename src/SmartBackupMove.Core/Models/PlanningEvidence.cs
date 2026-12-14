@@ -10,7 +10,8 @@ public sealed record ByteComparison(FileSnapshot Source, FileSnapshot Target, bo
 
 public sealed record PlanningEvidence(ImmutableArray<ByteComparison> Comparisons,
     long BytesRead, int ExistingDuplicateCopies)
-{ public ImmutableArray<BaselineEvidence> Baselines {get;init;}=[]; }
+{ public ImmutableArray<BaselineEvidence> Baselines {get;init;}=[]; public ImmutableArray<string> PossibleDuplicatePaths {get;init;}=[]; }
 
 public sealed record PlanSummary(long NewContentBytes, long BytesReadForVerification,
-    long ExistingContentBytes, int ExistingDuplicateCopies);
+    long ExistingContentBytes, int ExistingDuplicateCopies)
+{public int PossibleDuplicateCopies {get;init;}}

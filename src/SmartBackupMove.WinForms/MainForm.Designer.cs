@@ -36,7 +36,7 @@ partial class MainForm
         components = new System.ComponentModel.Container();
         var toolTip = new ToolTip(components) { ShowAlways = true };
         SuspendLayout();
-        Text = "Smart Backup & Move — P9: Quarantine và hoàn tác";
+        Text = "Smart Backup & Move";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1240, 680);
         MinimumSize = new Size(900, 520);
@@ -46,7 +46,7 @@ partial class MainForm
         {
             Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(12)
         };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 116));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 80));
@@ -56,7 +56,7 @@ partial class MainForm
         noticeLabel = new Label
         {
             Dock = DockStyle.Fill, AutoSize = false,
-            Text = "Quét và xem trước chỉ đọc. Chỉ tạo kho và chép dữ liệu sau khi bấm Sao lưu rồi xác nhận.\r\nPlaceholder cloud chưa được sao lưu; kế hoạch thiếu bị khóa. Move và dọn nguồn chưa hỗ trợ.",
+            Text = "Quét và xem trước chỉ đọc. Chỉ tạo kho và chép dữ liệu sau khi bấm Sao lưu rồi xác nhận.\r\nPlaceholder cloud chưa được sao lưu; kế hoạch thiếu bị khóa. Move cần Backup đầy đủ và xác nhận riêng.",
             BackColor = Color.FromArgb(235, 244, 255), Padding = new Padding(8)
         };
         layout.Controls.Add(noticeLabel, 0, 0);
@@ -93,14 +93,14 @@ partial class MainForm
         backupRadio = new RadioButton { Text = "Sao lưu", Checked = true, AutoSize = true };
         modes.Controls.Add(backupRadio);
         moveRadio = new RadioButton { Text = "Move qua vùng cách ly", Enabled = SmartBackupMove.Core.Models.MoveFeatures.MoveFeatureVerified, AutoSize = true };
-        toolTip.SetToolTip(moveRadio, "Khóa: chưa có bằng chứng native đầy đủ trên hai volume NTFS của máy này.");
+        toolTip.SetToolTip(moveRadio, "Sau Sao lưu hoàn tất, chọn Move và duyệt riêng từng file. Cần hai volume NTFS; nguồn vào quarantine, chưa giải phóng dung lượng.");
         modes.Controls.Add(moveRadio);
         sourceTextBox.TextChanged += RequestChanged;
         destinationTextBox.TextChanged += RequestChanged;
         includeTextBox.TextChanged += RequestChanged;
         backupRadio.CheckedChanged += RequestChanged;
         moveRadio.CheckedChanged += RequestChanged;
-        modes.Controls.Add(new Label { Text = "Move khóa khi chưa kiểm chứng hai volume NTFS", AutoSize = true, Margin = new Padding(12, 7, 3, 3) });
+        modes.Controls.Add(new Label { Text = "Move: xác minh mới → quarantine cùng volume nguồn", AutoSize = true, Margin = new Padding(12, 7, 3, 3) });
         layout.Controls.Add(modes, 0, 2);
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true };

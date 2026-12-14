@@ -60,6 +60,8 @@ public sealed class PlanReportExporter
     private static IEnumerable<string[]> Rows(PlanningResult result)
     {
         var plan = result.Plan;
+        foreach(var path in plan.PossibleDuplicatePaths)
+            yield return [path,"","Có thể trùng (chưa đối chiếu bytes)","Cùng ContentKey; chưa là bằng chứng tái sử dụng", "Chưa đối chiếu bytes","Không cấp quyền dọn nguồn",plan.PlanId.ToString(),plan.PlanDigest];
         foreach (var action in plan.Actions)
             yield return [Path.Combine(plan.Request.SourceRoot, action.Source.RelativePath), action.TargetRelativePath ?? "",
                 PlanText.Action(action.Kind), action.Reason, PlanText.Verification(action.Verification), "Chưa đủ điều kiện dọn nguồn",

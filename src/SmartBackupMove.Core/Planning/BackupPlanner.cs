@@ -131,7 +131,8 @@ public sealed class BackupPlanner(DateTimeOffset createdUtc, Guid planId)
 
         var result = actions.ToImmutable();
         var summary = new PlanSummary(result.Where(a => a.Kind is ActionKind.CopyNew or ActionKind.KeepBothVersion).Sum(a => a.Source.Length),
-            evidence?.BytesRead ?? 0, result.Where(a => a.Kind == ActionKind.ReuseExisting).Sum(a => a.Source.Length), evidence?.ExistingDuplicateCopies ?? 0);
+            evidence?.BytesRead ?? 0, result.Where(a => a.Kind == ActionKind.ReuseExisting).Sum(a => a.Source.Length), evidence?.ExistingDuplicateCopies ?? 0)
+            {PossibleDuplicateCopies=evidence?.PossibleDuplicatePaths.Length??0};
         var digestData = new
         {
             PlanId = planId,
@@ -146,7 +147,7 @@ public sealed class BackupPlanner(DateTimeOffset createdUtc, Guid planId)
         };
         var digest = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(digestData)));
         return new(planId, digest, request, result, scanComplete, createdUtc.ToUniversalTime())
-        { Summary = summary, SourceRootIdentity=source.RootIdentity, DestinationRootIdentity=destination.RootIdentity, Baselines=baselines };
+        { Summary = summary, SourceRootIdentity=source.RootIdentity, DestinationRootIdentity=destination.RootIdentity, Baselines=baselines,PossibleDuplicatePaths=evidence?.PossibleDuplicatePaths??[] };
     }
 
     private Guid StableId(int index) => new(SHA256.HashData(Encoding.UTF8.GetBytes(

@@ -108,16 +108,15 @@ public sealed class PlanningService(IContentHasher? hasher = null, IByteComparer
                 }
                 if (!found)
                 {
-                    var matching = new List<FileSnapshot>();
+                    FileSnapshot? chosen=null;
                     if (byKey.TryGetValue(key, out var candidates))
                     {
                         foreach (var candidate in candidates.Where(c => !alreadyCompared.Contains(c.RelativePath)))
                             if ((await CompareAsync(file, candidate, false).ConfigureAwait(false)).State == VerificationState.BytesEqual)
-                                matching.Add(candidate);
+                            {chosen=candidate;break;}
+                        if(chosen is not null)
+                            foreach(var candidate in candidates.Where(c=>c.RelativePath!=chosen.RelativePath)) duplicatePaths.Add(candidate.RelativePath);
                     }
-                    var chosen = matching.FirstOrDefault();
-                    foreach (var extra in matching.Skip(1))
-                        duplicatePaths.Add(extra.RelativePath);
                     contentGroups.Add((file, chosen));
                 }
                 completed++;
@@ -125,7 +124,8 @@ public sealed class PlanningService(IContentHasher? hasher = null, IByteComparer
             }
         }
         Report(null, force: true);
-        return CreatePlan(request, source, destination, new(checks.ToImmutable(), bytesRead, duplicatePaths.Count){Baselines=baselines.ToImmutable()});
+        duplicatePaths.ExceptWith(checks.Where(c=>!c.TargetIsSource).Select(c=>c.Target.RelativePath));
+        return CreatePlan(request, source, destination, new(checks.ToImmutable(), bytesRead, 0){Baselines=baselines.ToImmutable(),PossibleDuplicatePaths=duplicatePaths.Order(StringComparer.Ordinal).ToImmutableArray()});
 
         async Task<ByteComparison> CompareAsync(FileSnapshot file, FileSnapshot target, bool targetIsSource)
         {

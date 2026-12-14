@@ -11,6 +11,7 @@ public sealed record BackupPlan(
     DateTimeOffset CreatedUtc)
 {
     public ImmutableArray<BaselineEvidence> Baselines {get;init;}=[];
+    public ImmutableArray<string> PossibleDuplicatePaths {get;init;}=[];
     public PlanSummary Summary { get; init; } = new(0, 0, 0, 0);
     public FileIdentity SourceRootIdentity { get; init; } = new("", "");
     public FileIdentity DestinationRootIdentity { get; init; } = new("", "");

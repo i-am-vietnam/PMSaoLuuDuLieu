@@ -1,6 +1,8 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Collections.Concurrent;
 using SmartBackupMove.Core.Models;
 using SmartBackupMove.Core.Planning;
 using SmartBackupMove.Infrastructure.Backup;
@@ -14,7 +16,41 @@ namespace SmartBackupMove.Infrastructure.Restore;
 public sealed class RestoreService(BackupFileIO? fileIO=null)
 {
     private readonly BackupFileIO io=fileIO??new();
-    public Task<RestorePreview> PreviewAsync(RestoreRequest request,CancellationToken ct) => Task.Run(async ()=>
+    private sealed record OwnedStaging(string Root,FileIdentity RootIdentity,FileIdentity SourceRoot,FileIdentity StoreRoot);
+    // Quyền dọn chỉ gắn với object do lần restore này cấp; deserialize/with/new cùng
+    // đường dẫn và identity không tạo được quyền. Không lưu quyền này xuống catalog.
+    private readonly ConcurrentDictionary<RestoreStagingFile,OwnedStaging> ownedStaging=new(ReferenceEqualityComparer.Instance);
+    public Task<ImmutableArray<RestoreStagingCleanupResult>> CleanupStagingAsync(IEnumerable<RestoreStagingFile> selected,CancellationToken ct)
+        => Task.Run(()=>
+        {
+            var results=ImmutableArray.CreateBuilder<RestoreStagingCleanupResult>();
+            foreach(var file in selected)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    if(!ownedStaging.TryGetValue(file,out var owner)) throw new IOException("Không có bằng chứng staging của phiên khôi phục hiện tại.");
+                    if(Path.GetDirectoryName(file.Path)!=owner.Root || !file.Path.EndsWith(".restore.tmp",StringComparison.Ordinal))
+                        throw new IOException("Đường dẫn không thuộc staging đã tạo.");
+                    using var root=DirectoryReadLease.Acquire(owner.Root,ct);
+                    if(NativeMethods.GetInfo(root.RootHandle,owner.Root).Identity!=owner.RootIdentity || root.ContainsIdentity(owner.SourceRoot) || root.ContainsIdentity(owner.StoreRoot))
+                        throw new IOException("Root staging đã đổi identity hoặc trỏ nguồn/kho.");
+                    using var handle=NativeMethods.OpenStagingForDeletion(file.Path);
+                    var info=NativeMethods.GetInfo(handle,file.Path);
+                    if(info.Identity!=file.Identity || info.NumberOfLinks!=1 || EntryClassifier.Classify((FileAttributes)info.Attributes)!=EntryKind.File)
+                        throw new IOException("Staging đã bị thay identity hoặc là file đặc biệt; giữ nguyên.");
+                    ct.ThrowIfCancellationRequested();
+                    NativeMethods.DeleteStagingByHandle(handle);
+                    ownedStaging.TryRemove(file,out _);
+                    results.Add(new(file.Path,true,null));
+                }
+                catch(OperationCanceledException) {throw;}
+                catch(Exception ex) {results.Add(new(file.Path,false,$"{ex.GetType().Name}: {ex.Message}"));}
+            }
+            return results.ToImmutable();
+        },ct);
+    public Task<RestorePreview> PreviewAsync(RestoreRequest request,CancellationToken ct) => PreviewCoreAsync(request,true,ct);
+    private Task<RestorePreview> PreviewCoreAsync(RestoreRequest request,bool verifyContent,CancellationToken ct) => Task.Run(async ()=>
     {
         var warnings=ImmutableArray.CreateBuilder<string>();
         try
@@ -68,7 +104,7 @@ public sealed class RestoreService(BackupFileIO? fileIO=null)
             foreach(var mapping in Select(manifest,request.SourceRelativePath))
             {
                 ct.ThrowIfCancellationRequested(); string? error=null;
-                try {await VerifyContentAsync(manifest,mapping,ct).ConfigureAwait(false);}
+                try {if(verifyContent) await VerifyContentAsync(manifest,mapping,ct).ConfigureAwait(false);}
                 catch(OperationCanceledException) {throw;}
                 catch(Exception ex) {error=$"{ex.GetType().Name}: {ex.Message}";}
                 files.Add(new(mapping.SourceRelativePath,mapping.ContentKey.Length,error is null,
@@ -82,13 +118,16 @@ public sealed class RestoreService(BackupFileIO? fileIO=null)
 
     public Task<RestoreResult> RestoreAsync(RestoreRequest request,IProgress<JobProgress>? progress,CancellationToken ct) => Task.Run(async ()=>
     {
-        var preview=await PreviewAsync(request,ct).ConfigureAwait(false);
+        ownedStaging.Clear();
+        var pending=new List<RestoreStagingFile>();
+        var preview=await PreviewCoreAsync(request,false,ct).ConfigureAwait(false);
         var files=ImmutableArray.CreateBuilder<RestoreFileResult>();
         var warnings=preview.Warnings.ToBuilder();
         RestoreResult Result(string? error) => new(files.ToImmutable(),preview.FromIncompleteJob,
             error is null && files.All(f=>f.State==RestoreFileState.Restored),
             error is null && !preview.FromIncompleteJob && string.IsNullOrEmpty(request.SourceRelativePath) && files.All(f=>f.State==RestoreFileState.Restored),
-            preview.OmittedSourcePaths,preview.OmittedPathsKnown,warnings.ToImmutable(),error);
+            preview.OmittedSourcePaths,preview.OmittedPathsKnown,warnings.ToImmutable(),error)
+            {PendingStaging=pending.Where(ownedStaging.ContainsKey).ToImmutableArray()};
         if(!preview.CanRestore) return Result(string.Join("; ",preview.Errors));
         var manifest=preview.Manifest!;
         try
@@ -111,7 +150,7 @@ public sealed class RestoreService(BackupFileIO? fileIO=null)
                 try
                 {
                     ct.ThrowIfCancellationRequested(); RequireDestination(manifest,destination);
-                    await RestoreFileAsync(manifest,mapping,restore,warnings,progress,files.Count,preview.Files.Length,ct).ConfigureAwait(false);
+                    await RestoreFileAsync(manifest,mapping,restore,pending,warnings,progress,files.Count,preview.Files.Length,ct).ConfigureAwait(false);
                     files.Add(new(mapping.SourceRelativePath,RestoreFileState.Restored,null));
                 }
                 catch(OperationCanceledException) {files.Add(new(mapping.SourceRelativePath,RestoreFileState.Cancelled,"Đã hủy; giữ staging hoặc file đã commit, không sửa kho."));}
@@ -177,7 +216,7 @@ public sealed class RestoreService(BackupFileIO? fileIO=null)
         if(await new Sha256ContentHasher().ComputeAsync(input,ct).ConfigureAwait(false)!=mapping.ContentKey) throw new IOException("Bản đích thiếu/khác ContentKey; không thay bằng file cùng tên.");
     }
 
-    private async Task RestoreFileAsync(BackupManifest manifest,ManifestMapping mapping,string restore,ImmutableArray<string>.Builder warnings,IProgress<JobProgress>? progress,int completed,int total,CancellationToken ct)
+    private async Task RestoreFileAsync(BackupManifest manifest,ManifestMapping mapping,string restore,List<RestoreStagingFile> pending,ImmutableArray<string>.Builder warnings,IProgress<JobProgress>? progress,int completed,int total,CancellationToken ct)
     {
         var capacity=io.GetCapacity(restore);
         if(capacity.FileSystem.Equals("FAT32",StringComparison.OrdinalIgnoreCase)&&mapping.ContentKey.Length>uint.MaxValue)
@@ -187,15 +226,19 @@ public sealed class RestoreService(BackupFileIO? fileIO=null)
         using var parents=DirectoryReadLease.Acquire(Path.GetDirectoryName(source)!,ct);
         using var metadata=BackupStoreSession.OpenRegularMetadata(source,mutable:false);
         using var handle=NativeMethods.OpenData(source);
+        var sourceBefore=NativeMethods.GetInfo(handle,source);
         await using var input=io.OpenRead(handle,source);
-        if(await new Sha256ContentHasher().ComputeAsync(input,ct).ConfigureAwait(false)!=mapping.ContentKey) throw new IOException("Bản đích khác ContentKey; không khôi phục file cùng tên thay thế.");
-        input.Position=0;
         var operation=Guid.NewGuid(); var stage=Path.Combine(restore,operation+".restore.tmp");
         FileIdentity identity;
+        RestoreStagingFile proof;
         io.Checkpoint("RestoreBeforeCopy",operation);
         await using(var output=io.CreateStaging(stage))
         {
             identity=NativeMethods.GetInfo(output.SafeFileHandle,stage).Identity;
+            proof=new(stage,identity);pending.Add(proof);
+            using(var root=DirectoryReadLease.Acquire(restore,ct))
+                ownedStaging[proof]=new(restore,NativeMethods.GetInfo(root.RootHandle,restore).Identity,manifest.SourceRoot.Identity,manifest.DestinationRoot.Identity);
+            using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer=ArrayPool<byte>.Shared.Rent(1024*1024); long copied=0; var last=Environment.TickCount64;
             try
             {
@@ -203,20 +246,26 @@ public sealed class RestoreService(BackupFileIO? fileIO=null)
                 while((count=await input.ReadAsync(buffer.AsMemory(0,1024*1024),ct).ConfigureAwait(false))!=0)
                 {
                     await output.WriteAsync(buffer.AsMemory(0,count),ct).ConfigureAwait(false); copied+=count;
+                    hash.AppendData(buffer,0,count);
                     io.Checkpoint("RestoreDuringCopy",operation);
                     if(Environment.TickCount64-last>=100) {progress?.Report(new("Đang khôi phục",completed,total,copied,copied,mapping.SourceRelativePath)); last=Environment.TickCount64;}
                 }
             }
             finally {ArrayPool<byte>.Shared.Return(buffer);}
+            if(new ContentKey(copied,Convert.ToHexStringLower(hash.GetHashAndReset()))!=mapping.ContentKey)
+                throw new IOException("Bản đích khác ContentKey; staging không được commit.");
             await output.FlushAsync(ct).ConfigureAwait(false); output.Flush(true);
             ApplyMetadata(mapping,output,warnings); output.Flush(true);
         }
         using var staged=NativeMethods.OpenCommitRead(stage);
         if(NativeMethods.GetInfo(staged,stage).Identity!=identity) throw new IOException("Staging đã bị thay identity; giữ để kiểm tra.");
         await using var stagedInput=new FileStream(staged,FileAccess.Read,64*1024,isAsync:true);
-        if(await new Sha256ContentHasher().ComputeAsync(stagedInput,ct).ConfigureAwait(false)!=mapping.ContentKey) throw new IOException("Hash staging restore không khớp manifest.");
-        input.Position=0; stagedInput.Position=0;
-        if(!await new StreamingByteComparer().AreEqualAsync(input,stagedInput,ct).ConfigureAwait(false)) throw new IOException("Bytes staging khác bản đích; không commit.");
+        input.Position=0;
+        if(!await VerifiedByteComparison.CompareAsync(input,stagedInput,mapping.ContentKey,ct).ConfigureAwait(false)) throw new IOException("Bytes/ContentKey staging khác bản đích; không commit.");
+        var sourceAfter=NativeMethods.GetInfo(handle,source);
+        if(sourceBefore.Identity!=sourceAfter.Identity || sourceBefore.Length!=sourceAfter.Length || sourceBefore.LastWriteUtc!=sourceAfter.LastWriteUtc)
+            throw new IOException("Bản đích thay đổi trong phiên xác minh.");
+        if(NativeMethods.GetInfo(staged,stage).Identity!=identity) throw new IOException("Staging thay đổi identity sau xác minh.");
         var final=OutputPath(restore,mapping.SourceRelativePath);
         var leases=new List<DirectoryReadLease>();
         try
@@ -232,11 +281,14 @@ public sealed class RestoreService(BackupFileIO? fileIO=null)
             }
             ct.ThrowIfCancellationRequested(); io.Checkpoint("RestoreBeforeRename",operation);
             ct.ThrowIfCancellationRequested(); io.MoveNoReplace(stage,final);
+            ownedStaging.TryRemove(proof,out _);
             using var finalMetadata=BackupStoreSession.OpenRegularMetadata(final,mutable:false);
             using var finalHandle=NativeMethods.OpenData(final);
             if(NativeMethods.GetInfo(finalHandle,final).Identity!=identity) throw new IOException("Final restore khác staging identity.");
-            await using var finalInput=new FileStream(finalHandle,FileAccess.Read,64*1024,isAsync:true);
-            if(await new Sha256ContentHasher().ComputeAsync(finalInput,ct).ConfigureAwait(false)!=mapping.ContentKey) throw new IOException("Final restore không khớp manifest.");
+            // stagedInput vẫn giữ chính file đã đối chiếu/hash, không chia sẻ ghi;
+            // final có cùng identity nên không cần đọc lại toàn bộ nội dung sau đổi tên.
+            if(NativeMethods.GetInfo(finalHandle,final).Length!=mapping.ContentKey.Length || NativeMethods.GetInfo(staged,final).Identity!=identity)
+                throw new IOException("Final restore khác file staging đã xác minh.");
             progress?.Report(new("Đã khôi phục file",completed+1,total,mapping.ContentKey.Length,mapping.ContentKey.Length,mapping.SourceRelativePath));
         }
         finally {for(var i=leases.Count-1;i>=0;i--) leases[i].Dispose();}

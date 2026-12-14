@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using SmartBackupMove.Core.Models;
 using SmartBackupMove.Core.Planning;
 using SmartBackupMove.Infrastructure.Planning;
@@ -33,11 +34,17 @@ public partial class MainForm : Form
     {
         if (includeTextBox is null || backupRadio is null)
             return;
-        viewState.RequestChanged(CurrentRequest());
+        var request = CurrentRequest();
+        if (executionResult is not null && planningResult is { } completed &&
+            !UiAvailability.MatchesCompletedJobRequest(request, completed.Plan))
+            executionResult = null;
+        viewState.RequestChanged(request);
         if (planningResult is not null && !viewState.IsCurrent)
         {
             planGrid.DefaultCellStyle.ForeColor = SystemColors.GrayText;
-            statusLabel.Text = "Kế hoạch hết hiệu lực — đã đổi nguồn/đích/bộ lọc/chế độ; cần quét lại.";
+            statusLabel.Text = Availability().CanCleanup
+                ? "Đã chọn Move cho job Sao lưu hoàn tất — bấm Dọn nguồn đã xác minh để duyệt riêng; dung lượng CHƯA được giải phóng."
+                : "Kế hoạch hết hiệu lực — đã đổi nguồn/đích/bộ lọc/chế độ; cần quét lại để Sao lưu.";
         }
         RefreshButtons();
     }
@@ -57,10 +64,10 @@ public partial class MainForm : Form
     }
 
     private async void StartRecovery(object? sender,EventArgs e) => await InspectDestinationAsync(showAlways:true);
-    private bool CanCleanup() => MoveFeatures.MoveFeatureVerified && moveRadio.Checked && scanCancellation is null && recoveryReport?.BlocksBackup!=true &&
-        executionResult is {IsComplete:true,ManifestDurable:true} && planningResult is not null &&
-        planningResult.Plan.Request.SourceRoot==sourceTextBox.Text && planningResult.Plan.Request.DestinationRoot==destinationTextBox.Text &&
-        planningResult.Plan.Request.Filters.SequenceEqual(CurrentRequest().Filters);
+    private UiAvailability Availability() => UiAvailability.Evaluate(CurrentRequest(), planningResult?.Plan,
+        viewState.IsCurrent, scanCancellation is not null, recoveryReport?.BlocksBackup == true,
+        executionResult, MoveFeatures.MoveFeatureVerified);
+    private bool CanCleanup() => Availability().CanCleanup;
     private void StartCleanup(object? sender,EventArgs e)
     {
         if(!CanCleanup()) return;
@@ -99,10 +106,14 @@ public partial class MainForm : Form
         await RunOperationAsync(async (ct, generation) =>
         {
             statusLabel.Text = "Đang kiểm tra root, quét và lập kế hoạch chỉ đọc…";
+            var progressClock = Stopwatch.StartNew();
+            long lastProgress = -100;
             var progress = new Progress<JobProgress>(value =>
             {
                 if (IsDisposed || scanCancellation is null || generation != scanGeneration)
                     return;
+                if (progressClock.ElapsedMilliseconds - lastProgress < 100) return;
+                lastProgress = progressClock.ElapsedMilliseconds;
                 progressLabel.Text = $"{value.Phase} | File: {value.FilesCompleted:N0} | Byte đọc trong giai đoạn: {value.BytesRead:N0} | {value.CurrentRelativePath}";
             });
             var result = await new PlanningService().BuildAsync(request, ct, progress);
@@ -116,10 +127,11 @@ public partial class MainForm : Form
             var exclusions = result.SourceScan.Exclusions.Length + result.DestinationScan.Exclusions.Length;
             noticeLabel.Text = cloud > 0
                 ? $"Có {cloud:N0} mục placeholder cloud/offline CHƯA ĐƯỢC SAO LƯU. Kế hoạch không đầy đủ; không cho thực thi.\r\nCác mục cloud được liệt kê riêng trong bảng và báo cáo; không tự tải nội dung."
-                : "Xem trước chỉ đọc — chưa ghi vào nguồn/đích. Bấm Sao lưu rồi xác nhận để bắt đầu chép qua staging và xác minh.\r\nMove và dọn nguồn chưa hỗ trợ. Đối chiếu xem trước chưa phải bản sao lưu bền vững.";
+                : "Xem trước chỉ đọc — chưa ghi vào nguồn/đích. Bấm Sao lưu rồi xác nhận để bắt đầu chép qua staging và xác minh.\r\nMove chỉ xét sau Sao lưu hoàn tất và xác nhận riêng. Xem trước chưa phải bản sao lưu bền vững.";
             if(result.Plan.Actions.Any(a=>a.Kind==ActionKind.Conflict))
-                noticeLabel.Text="Đích đã bị sửa bên ngoài — cần quyết định. Giữ tất cả các bản; Sao lưu bị khóa.\r\nKhông tự giải quyết xung đột; hãy kiểm tra các đường dẫn trong bảng. Move và dọn nguồn vẫn khóa.";
+                noticeLabel.Text="Đích đã bị sửa bên ngoài — cần quyết định. Giữ tất cả các bản; Sao lưu bị khóa.\r\nKhông tự giải quyết xung đột; hãy kiểm tra các đường dẫn trong bảng. Move bị khóa khi còn xung đột.";
             statusLabel.Text = $"{(result.Plan.ScanComplete ? "Đầy đủ" : "Không đầy đủ")} | Nguồn: {result.SourceScan.Files.Length:N0} | Đích: {result.DestinationScan.Files.Length:N0} | Lỗi: {errors} | Loại trừ: {exclusions} | Cloud chưa sao lưu: {cloud} | Bản trùng đích đã xác minh thêm: {result.Plan.Summary.ExistingDuplicateCopies}";
+            noticeLabel.Text += $"\r\nCó thể trùng (chưa đối chiếu bytes): {result.Plan.Summary.PossibleDuplicateCopies:N0} bản đích; không dùng làm chứng cứ dọn nguồn.";
             var summary = result.Plan.Summary;
             progressLabel.Text = $"Byte nội dung mới cần chép: {summary.NewContentBytes:N0}\r\nByte đã đọc để xác minh: {summary.BytesReadForVerification:N0} | Byte đã có sẵn ở đích: {summary.ExistingContentBytes:N0}";
         });
@@ -159,9 +171,13 @@ public partial class MainForm : Form
         await RunOperationAsync(async (ct,generation)=>
         {
             statusLabel.Text="Đang sao lưu và xác minh; nguồn chỉ đọc…";
+            var progressClock = Stopwatch.StartNew();
+            long lastProgress = -100;
             var progress=new Progress<JobProgress>(value=>
             {
                 if(IsDisposed || scanCancellation is null || generation!=scanGeneration) return;
+                if (progressClock.ElapsedMilliseconds - lastProgress < 100) return;
+                lastProgress = progressClock.ElapsedMilliseconds;
                 progressLabel.Text=$"{value.Phase} | File: {value.FilesCompleted:N0} | Byte đã chép: {value.BytesCopied:N0} | {value.CurrentRelativePath}";
             });
             // Executor giữ kho bằng await using và DisposeAsync trên worker; Form không gọi Dispose đồng bộ.
@@ -172,7 +188,9 @@ public partial class MainForm : Form
             statusLabel.Text=executionResult.IsComplete
                 ? $"Sao lưu hoàn tất: {mapped:N0} file có mapping; manifest đã công bố, đọc lại hợp lệ và ghi bền vững."
                 : $"Job chưa hoàn tất: {mapped:N0} file đã commit mapping. {executionResult.Error}";
-            noticeLabel.Text="Nguồn được giữ nguyên. Move và dọn nguồn tiếp tục khóa.\r\nKế hoạch đã dùng; cần quét lại trước lần sao lưu tiếp theo.";
+            noticeLabel.Text = executionResult is { IsComplete: true, ManifestDurable: true }
+                ? "Nguồn được giữ nguyên. Có thể chọn Move rồi Dọn nguồn đã xác minh để duyệt riêng từng file.\r\nDung lượng ổ nguồn CHƯA được giải phóng. Cần quét lại trước lần Sao lưu tiếp theo."
+                : "Nguồn được giữ nguyên. Job chưa đầy đủ; Move bị khóa.\r\nKiểm tra/đối soát kho trước lần sao lưu tiếp theo.";
         });
     }
 
@@ -185,7 +203,7 @@ public partial class MainForm : Form
         try { await operation(cancellation.Token, generation); }
         catch (OperationCanceledException)
         {
-            statusLabel.Text = "Đã hủy thao tác. Kế hoạch đang lập chưa đầy đủ; file báo cáo đang ghi có thể chưa hoàn tất.";
+            statusLabel.Text = "Đã dừng theo yêu cầu hủy. Phần đã commit được giữ; dữ liệu dở cần đối soát, không tự dọn nguồn.";
             if (!viewState.IsCurrent)
                 planGrid.DefaultCellStyle.ForeColor = SystemColors.GrayText;
         }
@@ -193,7 +211,7 @@ public partial class MainForm : Form
         {
             statusLabel.Text = "Thao tác thất bại: " + ex.Message;
             if (!closePending)
-                MessageBox.Show(this, ex.Message, "Lỗi xem trước/báo cáo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, ex.Message, "Lỗi thao tác", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -219,7 +237,8 @@ public partial class MainForm : Form
                 file.State==OperationState.MappingCommitted ? "Đã commit ánh xạ sao lưu" : "Chưa sao lưu file này",
                 file.Error ?? (execution.ManifestDurable ? "Manifest bền vững, đã đọc lại hợp lệ" : "Job chưa hoàn tất; xem lỗi manifest/journal"),
                 file.State==OperationState.MappingCommitted ? "Bytes/hash khớp trong phiên sao lưu" : "Chưa đủ chứng cứ",
-                "Bị khóa — chưa hỗ trợ dọn nguồn"
+                execution.IsComplete && execution.ManifestDurable
+                    ? "Cần chọn Move và xác minh mới từng file" : "Bị khóa — job chưa đầy đủ"
             }).ToList());
             return;
         }
@@ -229,6 +248,11 @@ public partial class MainForm : Form
             action.TargetRelativePath is { } target ? Path.Combine(result.Plan.Request.DestinationRoot, target) : "—",
             PlanText.Action(action.Kind), action.Reason, PlanText.Verification(action.Verification), "Chưa đủ điều kiện dọn nguồn"
         }).ToList();
+        if (selectedKind is null)
+            foreach (var path in result.Plan.PossibleDuplicatePaths)
+                rows.Add(["—", Path.Combine(result.Plan.Request.DestinationRoot, path),
+                    "Có thể trùng (chưa đối chiếu bytes)", "Ứng viên hash chưa đối chiếu sau bản phù hợp đầu tiên",
+                    "Chưa đối chiếu bytes", "Không cấp quyền dọn nguồn"]);
         foreach (var (label, scan) in new[] { ("Nguồn", result.SourceScan), ("Đích", result.DestinationScan) })
         {
             foreach (var cloud in scan.CloudExclusions)
@@ -253,14 +277,15 @@ public partial class MainForm : Form
     {
         if (scanButton is null || exportButton is null)
             return;
-        var busy = scanCancellation is not null;
-        scanButton.Enabled = !busy && sourceTextBox.Text.Length > 0 && destinationTextBox.Text.Length > 0;
-        exportButton.Enabled = !busy && viewState.IsCurrent && planningResult is not null;
-        if(backupButton is not null) backupButton.Enabled=BackupAvailability.CanStart(planningResult?.Plan,viewState.IsCurrent,busy,recoveryReport?.BlocksBackup==true);
-        if(recoveryButton is not null) recoveryButton.Enabled=!busy&&destinationTextBox.Text.Length>0;
-        if(restoreButton is not null) restoreButton.Enabled=!busy;
-          if(moveRadio is not null) moveRadio.Enabled=!busy&&MoveFeatures.MoveFeatureVerified;
-          if(cleanupButton is not null) cleanupButton.Enabled=CanCleanup();
+        var state = Availability();
+        scanButton.Enabled = state.CanScan;
+        exportButton.Enabled = state.CanExport;
+        backupButton.Enabled = state.CanBackup;
+        recoveryButton.Enabled = state.CanRecover;
+        restoreButton.Enabled = state.CanRestore;
+        moveRadio.Enabled = state.CanSelectMove;
+        cleanupButton.Enabled = state.CanCleanup;
+        cancelButton.Enabled = state.CanCancel;
     }
 
     private void SetBusy(bool busy)

@@ -149,12 +149,8 @@ internal sealed class SafeCopyService(BackupRunContext context)
                 if(info.Identity.VolumeId!=context.Plan.DestinationRootIdentity.VolumeId || info.Length!=expected.Length)
                     throw new BackupFileException("NeedsRescan: ứng viên thay đổi hoặc khác volume.",OperationState.NeedsRescan);
                 await using var candidate=context.IO.OpenRead(candidateHandle,path);
-                if(!await new StreamingByteComparer().AreEqualAsync(source,candidate,ct).ConfigureAwait(false))
+                if(!await VerifiedByteComparison.CompareAsync(source,candidate,expected,ct,n=>context.Report("Đối chiếu và hash",action.Source.RelativePath,read:n)).ConfigureAwait(false))
                     throw new BackupFileException("NeedsRescan: ứng viên bytes khác nguồn; không tái sử dụng.",OperationState.NeedsRescan);
-                source.Position=0; candidate.Position=0;
-                if(await new Sha256ContentHasher().ComputeAsync(source,ct).ConfigureAwait(false)!=expected ||
-                    await new Sha256ContentHasher().ComputeAsync(candidate,ct).ConfigureAwait(false)!=expected)
-                    throw new BackupFileException("NeedsRescan: ContentKey không khớp đối chiếu thực tế.",OperationState.NeedsRescan);
                 ValidateSource(NativeMethods.GetInfo(sourceHandle,sourcePath),action.Source);
                 RequireFinal(NativeMethods.GetInfo(candidateHandle,path),info.Identity,expected);
                 var existing=context.Locations.FirstOrDefault(l=>l.DestinationRootId==context.Destination.RootId &&

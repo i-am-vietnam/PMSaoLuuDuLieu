@@ -13,6 +13,20 @@ namespace SmartBackupMove.Infrastructure.Persistence;
 
 public sealed partial class SqliteBackupCatalog : IBackupCatalog
 {
+    // Jobs stays outermost so each candidate uses the existing (JobId, WINDOWS_PATH) index.
+    internal const string PreviousMappingSql = """
+        SELECT m.MappingId FROM Jobs j CROSS JOIN SourceMappings m
+          ON m.JobId=j.JobId AND m.SourceRelativePath=$path COLLATE WINDOWS_PATH
+        WHERE m.SourceRootId=$root
+          AND j.ManifestDurable=1 AND j.Status='BackupVerified'
+        ORDER BY j.rowid DESC LIMIT 1;
+        """;
+    // Two ranges seek the existing (JobId, State) index and include unknown future states.
+    internal const string UpdateJobMappingStatusSql = """
+        UPDATE Jobs SET Status=CASE WHEN EXISTS(SELECT 1 FROM Operations WHERE JobId=$job AND State<'MappingCommitted')
+          OR EXISTS(SELECT 1 FROM Operations WHERE JobId=$job AND State>'MappingCommitted')
+        THEN 'Planned' ELSE 'MappingCommitted' END WHERE JobId=$job;
+        """;
     internal SqliteDatabase Database { get; }
     private SqliteBackupCatalog(SqliteDatabase database) => Database = database;
     internal Task CheckpointAsync(CancellationToken ct) => Database.RunAsync(()=>
@@ -117,12 +131,7 @@ public sealed partial class SqliteBackupCatalog : IBackupCatalog
         ArgumentException.ThrowIfNullOrWhiteSpace(mapping.SourceFileId);
         ArgumentException.ThrowIfNullOrWhiteSpace(mapping.OriginalMetadata);
         using var transaction = Database.Connection.BeginTransaction();
-        var priorText=Database.Scalar("""
-            SELECT m.MappingId FROM SourceMappings m JOIN Jobs j ON j.JobId=m.JobId
-            WHERE m.SourceRootId=$root AND m.SourceRelativePath=$path COLLATE WINDOWS_PATH
-              AND j.ManifestDurable=1 AND j.Status='BackupVerified'
-            ORDER BY j.rowid DESC LIMIT 1;
-            """,transaction,("$root",mapping.SourceRootId),("$path",sourcePath)) as string;
+        var priorText=Database.Scalar(PreviousMappingSql,transaction,("$root",mapping.SourceRootId),("$path",sourcePath)) as string;
         var previous=priorText is null ? (Guid?)null : Guid.Parse(priorText);
         if(mapping.PreviousMappingId!=previous) throw new InvalidOperationException("Baseline đã đổi hoặc PreviousMappingId khác root/path; cần quét lại.");
         Database.Execute("""
@@ -143,10 +152,7 @@ public sealed partial class SqliteBackupCatalog : IBackupCatalog
         if (Database.Execute("UPDATE Operations SET State='MappingCommitted' WHERE OperationId=$operation AND JobId=$job AND State IN ('ExistingVerified','FileCommitted');",
             transaction,("$operation",operationId),("$job",mapping.JobId)) != 1)
             throw new InvalidOperationException("Operation chưa xác minh hoặc khác job.");
-        Database.Execute("""
-            UPDATE Jobs SET Status=CASE WHEN EXISTS(SELECT 1 FROM Operations WHERE JobId=$job AND State<>'MappingCommitted')
-            THEN 'Planned' ELSE 'MappingCommitted' END WHERE JobId=$job;
-            """,transaction,("$job",mapping.JobId));
+        Database.Execute(UpdateJobMappingStatusSql,transaction,("$job",mapping.JobId));
         ct.ThrowIfCancellationRequested(); transaction.Commit(); return true;
     }, ct);
 

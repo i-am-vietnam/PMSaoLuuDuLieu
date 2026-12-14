@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="../../tools/SmartBackupMove.Performance/PerformanceFixture.cs" Link="PerformanceFixture.cs" />
   </ItemGroup>
 
   <ItemGroup>

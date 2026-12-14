@@ -38,7 +38,7 @@ public class PlanningServiceTests
     }
 
     [Fact]
-    public async Task DuplicateDestinations_ChoosesOrdinalAndReportsExtraCopies()
+    public async Task DuplicateDestinations_ChoosesOrdinalAndReportsUncomparedCandidatesSeparately()
     {
         using var workspace = new TemporaryWorkspace();
         var a = WindowsFixture.CreateRoot(workspace, "source");
@@ -46,7 +46,9 @@ public class PlanningServiceTests
         await Write(a, "source", "abc"); await Write(b, "z", "abc"); await Write(b, "a", "abc");
         var result = await new PlanningService().BuildAsync(Request(a, b), CancellationToken.None);
         Assert.Equal("a", Assert.Single(result.Plan.Actions).TargetRelativePath);
-        Assert.Equal(1, result.Plan.Summary.ExistingDuplicateCopies);
+        Assert.Equal(0, result.Plan.Summary.ExistingDuplicateCopies);
+        Assert.Equal(1,result.Plan.Summary.PossibleDuplicateCopies);
+        Assert.Equal("z",Assert.Single(result.Plan.PossibleDuplicatePaths));
     }
 
     [Fact]
