@@ -4,7 +4,7 @@
 
 Planner dừng ở bản đích bytes-equal đầu tiên; các đường cùng ContentKey còn lại ghi riêng “Có thể trùng (chưa đối chiếu bytes)” trong model, UI, CSV và JSON. Không dùng chúng làm bằng chứng Backup/Move.
 
-ReuseExisting gộp so bytes và SHA-256 cả hai stream thành một lượt, giữ kiểm identity trước/sau. Restore hash khi copy, mở lại staging rồi so bytes/hash kho–staging một lượt; giữ handle staging không chia sẻ ghi qua rename và kiểm identity cuối. Preview restore độc lập vẫn xác minh nội dung. Không đổi schema, owner.json, catalog/journal/manifest hoặc điều kiện Move.
+ReuseExisting gộp so bytes và SHA-256 cả hai stream thành một lượt, giữ kiểm identity trước/sau. Restore hash khi copy, mở lại staging rồi so bytes/hash kho–staging một lượt; giữ handle staging không chia sẻ ghi qua rename và kiểm identity cuối. Preview restore độc lập vẫn xác minh nội dung. Không đổi schema/owner.json hoặc điều kiện Move; vẫn dùng catalog/journal/manifest hiện có.
 
 Restore báo staging dở, cho chọn rõ từng staging để dọn. Quyền dọn chỉ là object bằng chứng của cùng service/lần restore, kiểm root/file identity, ancestor, file thường một link, và xóa qua handle. Không tự xóa. Bằng chứng hết hạn khi bắt đầu restore khác hoặc đóng màn hình; không suy quyền dọn từ tên `.restore.tmp`.
 
@@ -84,7 +84,9 @@ Build harness Release cuối cũng 0 warning/error. Lượt đo đầu ngắt �
 
 Kiểm chứng sau publish/locked restore: `dotnet build SmartBackupMove.sln -c Release --no-restore` đạt 0 warning/error (2,66 giây); `dotnet test SmartBackupMove.sln -c Release --no-build --logger "trx;LogFilePrefix=P10_AFTER_PUBLISH"` lại đạt Core 119 + Integration 370 = 489 pass, 0 fail/skip. Integration 57,553 giây; toàn lệnh 59,75 giây. Không sửa code dịch vụ sau lượt benchmark.
 
-Rà độc lập chỉ đọc không phát hiện Critical/Important trong delta compare/hash, cleanup staging, UI virtual/generation hoặc hai query SQL; reviewer không chạy test. Số test ở đây là lệnh root thực chạy. Git sẽ ghi hash/kết quả thực sau commit/push; chưa có commit P10 tại thời điểm chuẩn bị báo cáo này.
+Rà độc lập chỉ đọc không phát hiện Critical/Important trong delta compare/hash, cleanup staging, UI virtual/generation hoặc hai query SQL; reviewer không chạy test. Số test ở đây là lệnh root thực chạy. Git bắt đầu sạch, nhánh main, remote trước commit khớp HEAD 83d2a1afbd4cd070b2d3d1c8497f6fbe08dcf8e9. Đã kiểm danh sách staged: 33 file code/test/docs/script, không có bí mật, dữ liệu thật, fixture hoặc output build. Không force/amend/rewrite.
+
+Commit chức năng: **b696ca2e905940e085f1e5f43bdc884e60989856** — `P10: hoan thien UI, hieu nang, dong goi` (33 file, 1505 insertions, 172 deletions). `git push origin main` exit 0, output `83d2a1a..b696ca2 main -> main`, remote https://github.com/i-am-vietnam/PMSaoLuuDuLieu.git. Hash/kết quả push này được ghi bằng commit tài liệu tiếp sau và push origin main theo yêu cầu; hash commit tài liệu cuối trả trong câu trả lời, không tự chứa hash của chính nó.
 
 | Test native hai volume | Chạy thật/skip | Kết quả |
 |---|---|---|

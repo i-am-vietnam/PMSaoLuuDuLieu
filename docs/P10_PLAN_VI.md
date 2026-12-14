@@ -11,6 +11,6 @@ Git bắt đầu sạch. Giữ nguyên mọi hàng rào Backup/Restore/Move; kh�
 - [x] Benchmark: test fixture marker/biên/cancel/free-space trước code; harness tạo 100.000 file có nhiều trùng và >=4GiB nếu đủ chỗ; đo scan/plan/backup/restore/Inspect, bộ nhớ và máy thật. Không coi downscale là hoàn thành benchmark 100k.
 - [x] Docs: PERFORMANCE_VI.md, HUONG_DAN_SU_DUNG.md, KIEM_THU_THU_CONG_VI.md; README trạng thái cuối và T01–T25. Ghi rõ giới hạn ACL/ADS/EFS/cloud/mất điện/UI chưa bấm.
 - [x] Root: build Release, toàn suite/native hai volume, round-trip và publish win-x64 framework-dependent vào artifacts/ ignore; .NET Desktop Runtime 10 cần cài. Không đưa output build vào Git.
-- [ ] Rà độc lập, TASK_10_REPORT.md sáu mục với output thực, bảng T01–T25, hash/push; commit/push chức năng rồi cập nhật/commit/push báo cáo, không force/rewrite.
+- [x] Rà độc lập, TASK_10_REPORT.md sáu mục với output thực, bảng T01–T25; build/test/benchmark/publish đã đạt. Commit chức năng đã push, hash/kết quả trong TASK_10_REPORT. Commit cập nhật báo cáo là bước Git cuối, không force/rewrite.
 
 Quyền sở hữu: root Planning/Backup/shared stream helper/export/Core planning models/report/Git; agent restore Restore/* + RestoreModels/RestoreForm/tests; agent UI MainForm/UI state/docs user/README; agent performance tools/scripts/tests benchmark/performance docs. Mọi build/test được root điều phối tuần tự để không tranh DLL. Không agent nào commit hoặc chạy app.
