@@ -88,9 +88,9 @@ Rà mã bằng rg `File\.Delete|Directory\.Delete|File\.Move|\.Wait\(|\.Result\b
 
 Git: kiểm tra .gitignore vẫn loại bin/obj/.vs/TestResults/*.user, .smartbackup mọi cấp và logs; không đưa bí mật/dữ liệu thật vào commit. `git ls-remote origin refs/heads/main` trước commit trả c4b58a03da6047e5c104c933ec060c3af513e925, trùng baseline; không force/rewrite.
 
-Git chức năng P9: CHỜ_COMMIT_P9.
-Push chức năng P9: CHỜ_PUSH_P9.
-Sau khi ghi hash/kết quả thực tế vào báo cáo, commit/push báo cáo riêng theo yêu cầu. Hash commit tài liệu sau cùng được trả ở câu trả lời, không tự chứa hash của chính nó.
+Git chức năng P9: fde104336fb92206a2bc6f45b8649582c8e29b5c — `P9: move vao quarantine` (41 file, 1193 insertions, 45 deletions).
+Push chức năng P9: `git push origin main` thành công, exit 0; output `c4b58a0..fde1043 main -> main`, remote https://github.com/i-am-vietnam/PMSaoLuuDuLieu.git.
+Báo cáo được cập nhật hash/kết quả push thực tế bằng commit tài liệu tiếp sau commit chức năng, rồi push origin main theo yêu cầu. Hash commit tài liệu sau cùng được trả ở câu trả lời, không tự chứa hash của chính nó. Không force/amend/rewrite history.
 
 ## 4. Bảng các ca kiểm thử SPEC §16 liên quan
 
