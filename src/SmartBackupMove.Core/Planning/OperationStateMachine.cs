@@ -27,7 +27,7 @@ public static class OperationStateMachine
             (OperationState.StagingVerified, OperationState.FileCommitted) or
             (OperationState.FileCommitted or OperationState.ExistingVerified, OperationState.MappingCommitted) or
             (OperationState.MappingCommitted, OperationState.BackupVerified) or
-            (OperationState.BackupVerified, OperationState.CleanupEligible) or
+            (OperationState.BackupVerified or OperationState.SourceRestored, OperationState.CleanupEligible) or
             (OperationState.CleanupEligible, OperationState.CleanupIntent) or
             (OperationState.CleanupIntent, OperationState.SourceQuarantined);
     }

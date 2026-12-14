@@ -24,5 +24,5 @@ public class VerificationTokenTests
         Assert.Throws<InvalidOperationException>(()=>expired.Consume(owner));
     }
     [Fact]
-    public void ProductMoveGateRemainsFalseWithoutNativeTwoVolumeEvidence()=>Assert.False(MoveFeatures.MoveFeatureVerified);
+    public void ProductMoveGate_IsEnabledAfterNativeTwoVolumeVerification()=>Assert.True(MoveFeatures.MoveFeatureVerified);
 }

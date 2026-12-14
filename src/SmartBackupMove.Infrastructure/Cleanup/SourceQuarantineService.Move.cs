@@ -97,7 +97,7 @@ public sealed partial class SourceQuarantineService
             await db.RunAsync(()=>
             {
                 using var tx=db.Connection.BeginTransaction();
-                if(db.Execute("UPDATE Operations SET State='CleanupEligible' WHERE OperationId=(SELECT OperationId FROM SourceMappings WHERE MappingId=$mapping) AND State IN ('MappingCommitted','SourceRestored','CleanupEligible');",tx,("$mapping",session.Operation.MappingId))!=1) throw new IOException("Mapping operation đã đổi trạng thái.");
+                if(db.Execute("UPDATE Operations SET State='CleanupEligible' WHERE OperationId=(SELECT OperationId FROM SourceMappings WHERE MappingId=$mapping) AND State IN ('BackupVerified','SourceRestored','CleanupEligible');",tx,("$mapping",session.Operation.MappingId))!=1) throw new IOException("Mapping operation đã đổi trạng thái.");
                 ct.ThrowIfCancellationRequested();tx.Commit();return true;
             },ct).ConfigureAwait(false);
             var journal=new SqliteOperationJournal(session.Catalog);
